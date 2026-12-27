@@ -201,6 +201,7 @@ site {
 ## Using the collection
 
 - Search a set number in a shop to see whether it is already Built or Unbuilt.
+- Tap **Shop** for Rapid-Fire Shopping Mode. It keeps the rear camera open, checks each box without adding it, and shows **ALREADY OWNED** or **NOT IN COLLECTION**. From a miss you can add the set as Unbuilt in one tap, then scan the next box.
 - Scan a box barcode to add an Unbuilt copy.
 - Scan an instruction-booklet QR code. If that set is Unbuilt, the app asks whether to move that copy to Built or add a new Built set.
 - Use the Minifigs tab for loose or Collectible Minifigures. Set details list the figures that came with the set.

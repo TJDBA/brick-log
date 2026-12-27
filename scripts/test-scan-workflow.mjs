@@ -145,6 +145,42 @@ assert.equal(ownedScan.ownership.built, 1);
 assert.equal(ownedScan.ownership.unbuilt, 1);
 assert.match(ownedScan.ownership.label, /ALREADY IN YOUR COLLECTION: 1 Built, 1 Unbuilt/);
 
+const shopOwned = await api("/api/scan", {
+  method: "POST",
+  body: JSON.stringify({ text: "5702015869935", format: "EAN13" }),
+});
+assert.equal(shopOwned.ownership.owned, true);
+assert.equal(shopOwned.ownership.built, 1);
+assert.equal(shopOwned.ownership.unbuilt, 1);
+
+const shopMissing = await api("/api/scan", {
+  method: "POST",
+  body: JSON.stringify({ text: "42171", format: "QRCode" }),
+});
+assert.equal(shopMissing.setNumber, "42171");
+assert.equal(shopMissing.ownership.owned, false);
+
+const shopAdded = await api("/api/sets/add-unbuilt", {
+  method: "POST",
+  body: JSON.stringify({
+    setNumber: shopMissing.setNumber,
+    name: shopMissing.lookup?.name || "Contact Hopper",
+    theme: shopMissing.lookup?.theme || "",
+    imageUrl: shopMissing.lookup?.imageUrl || "",
+    year: shopMissing.lookup?.year ?? null,
+    pieces: shopMissing.lookup?.pieces ?? null,
+  }),
+});
+assert.equal(shopAdded.set.status, "unbuilt");
+assert.equal(shopAdded.set.setNumber, "42171");
+
+const shopAfterAdd = await api("/api/scan", {
+  method: "POST",
+  body: JSON.stringify({ text: "42171", format: "QRCode" }),
+});
+assert.equal(shopAfterAdd.ownership.owned, true);
+assert.equal(shopAfterAdd.ownership.unbuilt, 1);
+
 const figs = await api("/api/minifigs", {
   method: "POST",
   body: JSON.stringify({ name: "Highwayman", series: "Series 8", figNumber: "col095", quantity: 1, status: "owned" }),

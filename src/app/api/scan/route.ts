@@ -19,7 +19,7 @@ async function ownershipFor(owner: string, setNumber: string, barcode: string) {
 }
 
 export async function POST(request: Request) {
-  const limited = rateLimit(request, "lookup", 40, 60_000);
+  const limited = rateLimit(request, "lookup", 90, 60_000);
   if (limited) return limited;
   const owner = requireOwner(request);
 
@@ -51,8 +51,16 @@ export async function POST(request: Request) {
       const product = await resolveBarcode(parsed.barcode);
       resolution.barcode = product.barcode || parsed.barcode;
       resolution.productTitle = product.productTitle;
-      resolution.setNumber = product.setNumber;
+      resolution.setNumber = product.setNumber || confirmedSet;
       resolution.lookup = product.lookup;
+      if (!resolution.lookup && resolution.setNumber) {
+        try {
+          resolution.lookup = await lookupSet(resolution.setNumber);
+        } catch {
+          resolution.lookup = null;
+        }
+        if (resolution.lookup) resolution.setNumber = resolution.lookup.setNumber;
+      }
       resolution.needsSetNumber = !resolution.setNumber;
       resolution.defaultStatus = "unbuilt";
       resolution.ownership = await ownershipFor(owner, resolution.setNumber, resolution.barcode);
