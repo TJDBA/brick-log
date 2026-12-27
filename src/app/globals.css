@@ -400,6 +400,19 @@ h1 {
   color: var(--muted);
 }
 
+.light-kit {
+  font-size: 12px;
+  color: #9a6b00;
+}
+
+.light-kit.installed {
+  color: var(--green);
+}
+
+.light-kit.wishlist {
+  color: var(--muted);
+}
+
 .empty,
 .stat-grid article,
 .theme-break,

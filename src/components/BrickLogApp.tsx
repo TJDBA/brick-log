@@ -7,11 +7,14 @@ import { api } from "@/lib/client";
 import { IMPORT_FIELDS, type ImportField } from "@/lib/import-map";
 import {
   FIG_STATUS_LABELS,
+  LIGHT_KIT_LABELS,
+  LIGHT_KITS,
   PRESET_THEMES,
   STATUS_LABELS,
   type CollectionMinifig,
   type CollectionSet,
   type FigStatus,
+  type LightKit,
   type LookupResult,
   type MinifigLookupResult,
   type OwnershipSummary,
@@ -113,6 +116,7 @@ export function BrickLogApp() {
   const [tab, setTab] = useState<Tab>("sets");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "built" | "unbuilt" | "wishlist">("all");
+  const [litOnly, setLitOnly] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -176,6 +180,7 @@ export function BrickLogApp() {
     const needle = query.trim().toLowerCase();
     return sets
       .filter((set) => (statusFilter === "all" ? true : set.status === statusFilter))
+      .filter((set) => (litOnly ? set.lightKit !== "none" : true))
       .filter((set) => {
         if (!needle) return true;
         return [set.setNumber, set.name, set.theme, set.barcode, ...set.minifigs.map((fig) => fig.name)]
@@ -184,7 +189,7 @@ export function BrickLogApp() {
           .includes(needle);
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [sets, query, statusFilter]);
+  }, [sets, query, statusFilter, litOnly]);
 
   const visibleFigs = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -265,6 +270,16 @@ export function BrickLogApp() {
     const status: SetStatus = set.status === "built" ? "unbuilt" : "built";
     await api(`/api/sets/${set.id}`, { method: "PATCH", body: JSON.stringify({ status }) });
     await refresh();
+  }
+
+  async function setLightKit(set: CollectionSet, lightKit: LightKit) {
+    if (set.lightKit === lightKit) return;
+    try {
+      await api(`/api/sets/${set.id}`, { method: "PATCH", body: JSON.stringify({ lightKit }) });
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the light kit");
+    }
   }
 
   const handleScan = useCallback(async (text: string, format: string, setNumber?: string) => {
@@ -497,6 +512,9 @@ export function BrickLogApp() {
                 {status === "all" ? "All" : STATUS_LABELS[status]}
               </button>
             ))}
+            <button type="button" className={`chip ${litOnly ? "on" : ""}`} onClick={() => setLitOnly(!litOnly)} aria-pressed={litOnly}>
+              💡 Light kits
+            </button>
             <button type="button" className="chip" onClick={() => setViewMode(viewMode === "grid" ? "list" : "grid")}>
               {viewMode === "grid" ? "List" : "Grid"}
             </button>
@@ -538,6 +556,7 @@ export function BrickLogApp() {
                     {set.quantity > 1 ? ` · ×${set.quantity}` : ""}
                   </span>
                   <em className={`status ${set.status}`}>{STATUS_LABELS[set.status]}</em>
+                  {set.lightKit !== "none" ? <em className={`light-kit ${set.lightKit}`}>💡 {LIGHT_KIT_LABELS[set.lightKit]}</em> : null}
                 </div>
               </button>
             ))}
@@ -796,6 +815,21 @@ export function BrickLogApp() {
               <button type="button" className={selected.status !== "built" ? "on unbuilt" : ""} onClick={() => void toggleBuilt(selected)}>
                 Unbuilt
               </button>
+            </div>
+            <h3>Light kit</h3>
+            <div className="chip-row light-kit-row" role="radiogroup" aria-label="Light kit">
+              {LIGHT_KITS.map((kit) => (
+                <button
+                  key={kit}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected.lightKit === kit}
+                  className={`chip ${selected.lightKit === kit ? "on" : ""}`}
+                  onClick={() => void setLightKit(selected, kit)}
+                >
+                  {LIGHT_KIT_LABELS[kit]}
+                </button>
+              ))}
             </div>
             <h3>Minifigures</h3>
             <div className="fig-tags">

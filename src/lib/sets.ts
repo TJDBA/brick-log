@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "./db";
 import { barcodeVariants } from "./barcode";
-import type { CollectionSet, SetCondition, SetInput, SetStatus } from "./types";
+import type { CollectionSet, LightKit, SetCondition, SetInput, SetStatus } from "./types";
 
 const MAX_SETS = 3000;
 
@@ -21,6 +21,7 @@ type SetRow = {
   notes: string;
   image_url: string;
   barcode: string;
+  light_kit: string;
   has_photo: boolean | string | number;
   is_sample: boolean | string | number;
   created_at: string | Date;
@@ -29,7 +30,7 @@ type SetRow = {
 
 const LIST_COLUMNS = `
   id, set_number, name, theme, year, pieces, quantity, status, condition,
-  purchase_price, purchase_date, location, notes, image_url, barcode,
+  purchase_price, purchase_date, location, notes, image_url, barcode, light_kit,
   (photo_data is not null) as has_photo, is_sample, created_at, updated_at
 `;
 
@@ -71,6 +72,7 @@ export function mapSet(row: SetRow): CollectionSet {
     notes: row.notes,
     imageUrl: row.image_url,
     barcode: row.barcode,
+    lightKit: (row.light_kit || "none") as LightKit,
     hasPhoto: asBool(row.has_photo),
     isSample: asBool(row.is_sample),
     minifigs: [],
@@ -105,9 +107,9 @@ export async function createSet(owner: string, input: SetInput): Promise<Collect
   await sql(
     `insert into sets (
       id, owner, set_number, name, theme, year, pieces, quantity, status, condition,
-      purchase_price, purchase_date, location, notes, image_url, barcode, is_sample
+      purchase_price, purchase_date, location, notes, image_url, barcode, is_sample, light_kit
     ) values (
-      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17
+      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18
     )`,
     [
       id,
@@ -127,6 +129,7 @@ export async function createSet(owner: string, input: SetInput): Promise<Collect
       input.imageUrl ?? "",
       input.barcode ?? "",
       input.isSample === true,
+      input.lightKit ?? "none",
     ],
   );
   const created = await getSet(owner, id);
@@ -152,12 +155,13 @@ export async function updateSet(owner: string, id: string, input: Partial<SetInp
     notes: input.notes ?? current.notes,
     imageUrl: input.imageUrl ?? current.imageUrl,
     barcode: input.barcode ?? current.barcode,
+    lightKit: input.lightKit ?? current.lightKit,
   };
   await sql(
     `update sets set
       set_number = $3, name = $4, theme = $5, year = $6, pieces = $7, quantity = $8,
       status = $9, condition = $10, purchase_price = $11, purchase_date = $12,
-      location = $13, notes = $14, image_url = $15, barcode = $16, updated_at = datetime('now')
+      location = $13, notes = $14, image_url = $15, barcode = $16, light_kit = $17, updated_at = datetime('now')
     where owner = $1 and id = $2`,
     [
       owner,
@@ -176,6 +180,7 @@ export async function updateSet(owner: string, id: string, input: Partial<SetInp
       next.notes,
       next.imageUrl,
       next.barcode,
+      next.lightKit,
     ],
   );
   return getSet(owner, id);
@@ -361,6 +366,7 @@ export async function duplicateSet(owner: string, id: string): Promise<Collectio
     notes: current.notes,
     imageUrl: current.imageUrl,
     barcode: current.barcode,
+    lightKit: current.lightKit,
   });
   const photo = await readPhoto(owner, id);
   if (photo) await savePhoto(owner, copy.id, photo.mime, photo.bytes);
