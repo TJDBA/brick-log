@@ -175,7 +175,10 @@ h1 {
 .fig-tag button {
   border: 0;
   background: transparent;
-  font-size: 18px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -8px -10px -8px 0;
+  font-size: 20px;
   line-height: 1;
 }
 
@@ -455,6 +458,17 @@ h1 {
   color: var(--red-dark);
 }
 
+.own-banner .btn.ghost {
+  color: white;
+  white-space: nowrap;
+}
+
+.own-banner .btn {
+  white-space: nowrap;
+  padding-inline: 8px;
+  font-size: 14px;
+}
+
 .btn.danger {
   background: #f8d7dc;
   color: var(--red-dark);
@@ -486,13 +500,29 @@ h1 {
   z-index: 20;
 }
 
+.topbar-actions {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+}
+
+.shop-launch {
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0 16px;
+  background: var(--red);
+  color: white;
+  font-weight: 800;
+}
+
 .bottom-nav {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 6px;
   padding: 8px 10px calc(8px + var(--safe-bottom));
   background: rgba(255, 253, 249, 0.94);
@@ -668,12 +698,145 @@ h1 {
   font-weight: 700;
 }
 
+.text-btn {
+  min-height: 44px;
+  padding: 8px 0;
+  justify-self: start;
+}
+
 .scanner {
   background: #111;
   color: white;
   align-items: stretch;
   grid-template-rows: auto 1fr auto auto;
   padding: calc(12px + var(--safe-top)) 12px calc(16px + var(--safe-bottom));
+}
+
+.shopping-scanner {
+  grid-template-rows: auto minmax(140px, 26vh) auto auto auto auto auto auto;
+  overflow: auto;
+}
+
+.shopping-scanner .scanner-stage {
+  min-height: 140px;
+}
+
+.shopping-scanner .btn.ghost {
+  color: white;
+}
+
+.shop-manual {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.shop-manual input {
+  min-height: 48px;
+  border: 0;
+  border-radius: 14px;
+  padding: 0 12px;
+  font-size: 16px;
+}
+
+.shop-hint,
+.shop-error {
+  margin: 0;
+  font-weight: 700;
+}
+
+.shop-error {
+  color: #ffb4b4;
+}
+
+.shop-card {
+  border-radius: 18px;
+  padding: 14px;
+  display: grid;
+  gap: 8px;
+  color: #1c1916;
+}
+
+.shop-card.owned {
+  background: #123d28;
+  color: white;
+}
+
+.shop-card.missing {
+  background: #fff4d6;
+}
+
+.shop-badge {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+.shop-card strong {
+  font-size: 22px;
+  line-height: 1.15;
+}
+
+.shop-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.shop-card-actions .btn.primary,
+.shop-card-actions .shop-next {
+  grid-column: 1 / -1;
+  min-height: 52px;
+  font-size: 18px;
+}
+
+.shop-card-actions .shop-next {
+  background: white;
+  color: #1c1916;
+}
+
+.shop-card.missing .shop-next {
+  background: #1c1916;
+  color: white;
+}
+
+.trip-strip {
+  display: grid;
+  gap: 6px;
+}
+
+.trip-strip p {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #f5c518;
+}
+
+.trip-strip div {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.trip-strip span {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  padding: 8px 10px;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.trip-strip span.owned {
+  background: #1f8a4c;
+  color: white;
+}
+
+.trip-strip span.missing {
+  background: #f5c518;
+  color: #1c1916;
 }
 
 .scanner-stage {

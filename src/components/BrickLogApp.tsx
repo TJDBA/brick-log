@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Scanner } from "@/components/Scanner";
+import { ShoppingMode } from "@/components/ShoppingMode";
 import { api } from "@/lib/client";
 import { IMPORT_FIELDS, type ImportField } from "@/lib/import-map";
 import {
@@ -123,6 +124,7 @@ export function BrickLogApp() {
   const [saving, setSaving] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
   const [scanResult, setScanResult] = useState<ScanResolution | null>(null);
   const [ownership, setOwnership] = useState<OwnershipSummary | null>(null);
   const [confirmSetNumber, setConfirmSetNumber] = useState("");
@@ -413,9 +415,14 @@ export function BrickLogApp() {
           <p className="eyebrow">Brick Log</p>
           <h1>{tab === "figs" ? "Minifigures" : tab === "tools" ? "Backup" : "Collection"}</h1>
         </div>
-        <p className="statline">
-          {stats.built} Built · {stats.unbuilt} Unbuilt
-        </p>
+        <div className="topbar-actions">
+          <p className="statline">
+            {stats.built} Built · {stats.unbuilt} Unbuilt
+          </p>
+          <button type="button" className="shop-launch" onClick={() => setShopOpen(true)}>
+            Shop
+          </button>
+        </div>
       </header>
 
       <div className="shop-bar">
@@ -665,7 +672,7 @@ export function BrickLogApp() {
         </main>
       ) : null}
 
-      {tab !== "tools" && !formOpen && !figForm && !scanResult && !scannerOpen && !selected ? (
+      {tab !== "tools" && !formOpen && !figForm && !scanResult && !scannerOpen && !shopOpen && !selected ? (
         <button type="button" className="fab" onClick={() => (tab === "figs" ? setFigForm(true) : openAdd())} aria-label="Quick add">
           +
         </button>
@@ -675,11 +682,14 @@ export function BrickLogApp() {
         <button type="button" className={tab === "sets" ? "on" : ""} onClick={() => setTab("sets")}>
           Sets
         </button>
-        <button type="button" className={tab === "figs" ? "on" : ""} onClick={() => setTab("figs")}>
-          Minifigs
+        <button type="button" className={shopOpen ? "on" : ""} onClick={() => setShopOpen(true)}>
+          Shop
         </button>
         <button type="button" onClick={() => setScannerOpen(true)}>
           Scan
+        </button>
+        <button type="button" className={tab === "figs" ? "on" : ""} onClick={() => setTab("figs")}>
+          Figs
         </button>
         <button type="button" className={tab === "tools" ? "on" : ""} onClick={() => setTab("tools")}>
           Tools
@@ -990,6 +1000,17 @@ export function BrickLogApp() {
       ) : null}
 
       {scannerOpen ? <Scanner onDetected={onDetected} onClose={() => setScannerOpen(false)} /> : null}
+      {shopOpen ? (
+        <ShoppingMode
+          onClose={() => setShopOpen(false)}
+          onChanged={refresh}
+          onViewSet={(set) => {
+            setShopOpen(false);
+            setSelectedId(set.id);
+            setTab("sets");
+          }}
+        />
+      ) : null}
     </div>
   );
 }

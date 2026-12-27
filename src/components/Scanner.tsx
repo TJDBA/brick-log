@@ -1,12 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type ScanHit = { text: string; format: string };
 
 type ScannerProps = {
   onDetected: (hit: ScanHit) => void;
   onClose: () => void;
+  continuous?: boolean;
+  paused?: boolean;
+  title?: string;
+  toolbar?: ReactNode;
+  children?: ReactNode;
 };
 
 const FORMATS = ["QRCode", "EAN13", "EAN8", "UPCA", "UPCE", "Code128"] as const;
@@ -44,11 +49,25 @@ async function decodeFile(file: File): Promise<ScanHit | null> {
   return hit ? { text: hit.text, format: hit.format } : null;
 }
 
-export function Scanner({ onDetected, onClose }: ScannerProps) {
+export function Scanner({
+  onDetected,
+  onClose,
+  continuous = false,
+  paused = false,
+  title = "Scan",
+  toolbar,
+  children,
+}: ScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<number | null>(null);
   const closedRef = useRef(false);
+  const pausedRef = useRef(paused);
+  const continuousRef = useRef(continuous);
+  const onDetectedRef = useRef(onDetected);
+  pausedRef.current = paused;
+  continuousRef.current = continuous;
+  onDetectedRef.current = onDetected;
   const [status, setStatus] = useState("Point the camera at a box barcode or booklet QR code");
   const [error, setError] = useState("");
   const [detected, setDetected] = useState(false);
@@ -108,6 +127,10 @@ export function Scanner({ onDetected, onClose }: ScannerProps) {
 
     async function scanFrame() {
       if (cancelled || closedRef.current) return;
+      if (pausedRef.current) {
+        scheduleScan();
+        return;
+      }
       const video = videoRef.current;
       if (!video || video.readyState < 2) {
         scheduleScan();
@@ -124,12 +147,18 @@ export function Scanner({ onDetected, onClose }: ScannerProps) {
         if (context) {
           context.drawImage(video, 0, 0, canvas.width, canvas.height);
           const hit = await decodeImageData(context.getImageData(0, 0, canvas.width, canvas.height));
-          if (hit && !cancelled && !closedRef.current) {
+          if (hit && !cancelled && !closedRef.current && !pausedRef.current) {
             setDetected(true);
             setStatus(`Detected ${hit.format}`);
             if (navigator.vibrate) navigator.vibrate(40);
+            if (continuousRef.current) {
+              onDetectedRef.current(hit);
+              window.setTimeout(() => setDetected(false), 700);
+              scheduleScan();
+              return;
+            }
             stopCamera();
-            onDetected(hit);
+            onDetectedRef.current(hit);
             return;
           }
         }
@@ -145,7 +174,7 @@ export function Scanner({ onDetected, onClose }: ScannerProps) {
       closedRef.current = true;
       stopCamera();
     };
-  }, [onDetected]);
+  }, []);
 
   async function onPhoto(file: File | undefined) {
     if (!file) return;
@@ -159,8 +188,12 @@ export function Scanner({ onDetected, onClose }: ScannerProps) {
         return;
       }
       setDetected(true);
-      stopCamera();
-      onDetected(hit);
+      if (!continuousRef.current) stopCamera();
+      onDetectedRef.current(hit);
+      if (continuousRef.current) {
+        setStatus("Hold steady inside the frame");
+        window.setTimeout(() => setDetected(false), 700);
+      }
     } catch {
       setError("Could not read that photo.");
     }
@@ -173,12 +206,12 @@ export function Scanner({ onDetected, onClose }: ScannerProps) {
   }
 
   return (
-    <div className="scanner" role="dialog" aria-modal="true" aria-label="Scan barcode or QR code">
+    <div className={`scanner ${continuous ? "shopping-scanner" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
       <div className="scanner-top">
         <button type="button" className="icon-btn light" onClick={close} aria-label="Close scanner">
           Close
         </button>
-        <strong>Scan</strong>
+        <strong>{title}</strong>
         <span className="scanner-spacer" />
       </div>
       <div className={`scanner-stage ${detected ? "hit" : ""}`}>
@@ -188,6 +221,7 @@ export function Scanner({ onDetected, onClose }: ScannerProps) {
         </div>
       </div>
       <p className="scanner-status">{error || status}</p>
+      {toolbar}
       <div className="scanner-actions">
         <button type="button" className="btn secondary" onClick={() => photoRef.current?.click()}>
           Scan from Photo
@@ -196,6 +230,7 @@ export function Scanner({ onDetected, onClose }: ScannerProps) {
           Choose Photo
         </button>
       </div>
+      {children}
       <input
         ref={photoRef}
         type="file"
