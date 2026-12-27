@@ -1,0 +1,14 @@
+services:
+  brick-log:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:${PORT:-3000}"
+    environment:
+      NODE_ENV: production
+      PORT: "${PORT:-3000}"
+      HOST: "0.0.0.0"
+      DATA_DIR: /data
+      BASE_PATH: "${BASE_PATH:-}"
+    volumes:
+      - ./data:/data

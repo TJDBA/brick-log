@@ -1,0 +1,30 @@
+{
+  "name": "brick-log",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "node scripts/copy-wasm.mjs && node scripts/dev.mjs",
+    "build": "node scripts/copy-wasm.mjs && next build",
+    "start": "node scripts/migrate.mjs && node scripts/start.mjs",
+    "lint": "eslint"
+  },
+  "dependencies": {
+    "next": "15.5.9",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "zxing-wasm": "^3.1.9"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "15.5.9",
+    "sharp": "^0.35.6",
+    "typescript": "^5"
+  }
+}

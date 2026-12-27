@@ -1,0 +1,19 @@
+[Unit]
+Description=Brick Log LEGO collection
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/brick-log
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOST=0.0.0.0
+Environment=DATA_DIR=/opt/brick-log/data
+Environment=BASE_PATH=
+ExecStart=/usr/bin/node scripts/start.mjs
+Restart=on-failure
+RestartSec=3
+User=pi
+
+[Install]
+WantedBy=multi-user.target
