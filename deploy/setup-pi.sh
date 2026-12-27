@@ -59,14 +59,15 @@ else
   git -C "$APP_DIR" checkout -B "$BRANCH" FETCH_HEAD
 fi
 
-log "Installing dependencies and building"
+log "Installing dependencies and building (as ${APP_USER})"
+# The app dir belongs to the service user, which also builds and deploys it.
+sudo chown -R "$APP_USER":"$APP_USER" "$APP_DIR"
+sudo mkdir -p "$DATA_DIR/.home" && sudo chown "$APP_USER":"$APP_USER" "$DATA_DIR/.home"
+BL() { sudo -u "$APP_USER" env HOME="$DATA_DIR/.home" PATH="$PATH" "$@"; }
 cd "$APP_DIR"
-npm ci
-npm run build
-# The service user only reads the code; it writes only to the data dir.
-sudo chown -R root:"$APP_USER" "$APP_DIR"
-sudo chmod -R g+rX,o-rwx "$APP_DIR"
-sudo chown -R "$USER":"$APP_USER" "$APP_DIR"
+BL git config --global --add safe.directory "$APP_DIR"
+BL npm ci
+BL npm run build
 
 log "Installing systemd service"
 sudo cp "$APP_DIR/deploy/brick-log.service" /etc/systemd/system/brick-log.service

@@ -22,7 +22,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 if [ "$LIST" = 1 ]; then
-  ssh -o BatchMode=yes "$PI_HOST" "ls -1t $DB_DIR | grep -E '^lego\.db\.pre-.*[0-9]\$'"; exit 0
+  ssh -o BatchMode=yes "$PI_HOST" "sudo -n -u bricklog ls -1t $DB_DIR | grep -E '^lego\.db\.pre-.*[0-9]\$'"; exit 0
 fi
 [[ "$NAME" =~ ^lego\.db\.pre-(deploy|restore)\.[0-9_-]+$ ]] || { echo "Give a backup name from --list" >&2; exit 2; }
 
@@ -30,17 +30,18 @@ ssh -o BatchMode=yes "$PI_HOST" bash -s -- "$NAME" "$WITH_CODE" "$DB_DIR" "$APP_
 set -euo pipefail
 NAME="$1"; WITH_CODE="$2"; DB_DIR="$3"; APP_DIR="$4"; PORT="$5"
 export PATH="/opt/node22/bin:$PATH"
+BL() { sudo -n -u bricklog env HOME="$DB_DIR/.home" PATH="$PATH" "$@"; }
 B="$DB_DIR/$NAME"
-[ -f "$B" ] || { echo "No such backup: $B" >&2; exit 1; }
+BL test -f "$B" || { echo "No such backup: $B" >&2; exit 1; }
 sudo -n systemctl stop brick-log
 TS="$(date +%F_%H%M%S)"
 sudo -n -u bricklog cp "$DB_DIR/lego.db" "$DB_DIR/lego.db.pre-restore.$TS"
 sudo -n -u bricklog rm -f "$DB_DIR/lego.db-wal" "$DB_DIR/lego.db-shm"
 sudo -n -u bricklog cp "$B" "$DB_DIR/lego.db"
 echo "==> Restored $NAME (previous DB kept as lego.db.pre-restore.$TS)"
-if [ "$WITH_CODE" = 1 ] && [ -f "$B.commit" ]; then
-  cd "$APP_DIR"; C="$(cat "$B.commit")"
-  git checkout -q "$C"; npm ci 2>&1 | tail -n 2; npm run build 2>&1 | tail -n 2
+if [ "$WITH_CODE" = 1 ] && BL test -f "$B.commit"; then
+  cd "$APP_DIR"; C="$(BL cat "$B.commit")"
+  BL git checkout -q "$C"; BL npm ci 2>&1 | tail -n 2; BL npm run build 2>&1 | tail -n 2
   echo "==> Code at $C"
 fi
 sudo -n systemctl start brick-log

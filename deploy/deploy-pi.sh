@@ -37,17 +37,20 @@ set -euo pipefail
 BRANCH="$1"; FORCE="$2"; BACKUP="$3"; APP_DIR="$4"; DB_DIR="$5"; PORT="$6"; KEEP="$7"
 export PATH="/opt/node22/bin:$PATH"
 cd "$APP_DIR"
+# The app dir is owned by the service user, so git/npm/build all run as it.
+BL() { sudo -n -u bricklog env HOME="$DB_DIR/.home" PATH="$PATH" "$@"; }
+BL mkdir -p "$DB_DIR/.home"
 
-git fetch origin "$BRANCH"
-OLD="$(git rev-parse HEAD)"; NEW="$(git rev-parse FETCH_HEAD)"
-echo "    on Pi:  $(git log --oneline -1 "$OLD")"
-echo "    target: $(git log --oneline -1 "$NEW")"
+BL git fetch origin "$BRANCH"
+OLD="$(BL git rev-parse HEAD)"; NEW="$(BL git rev-parse FETCH_HEAD)"
+echo "    on Pi:  $(BL git log --oneline -1 "$OLD")"
+echo "    target: $(BL git log --oneline -1 "$NEW")"
 if [ "$OLD" = "$NEW" ] && [ "$FORCE" != "1" ]; then
   echo "==> Already up to date (use --force to redeploy)."; exit 0
 fi
 
 sudo -n systemctl stop brick-log
-if [ "$BACKUP" = "1" ] && [ -f "$DB_DIR/lego.db" ]; then
+if [ "$BACKUP" = "1" ] && BL test -f "$DB_DIR/lego.db"; then
   B="$DB_DIR/lego.db.pre-deploy.$(date +%F_%H%M%S)"
   # VACUUM INTO gives a consistent copy of a WAL-mode database.
   sudo -n -u bricklog "$(command -v node)" -e \
@@ -59,12 +62,12 @@ if [ "$BACKUP" = "1" ] && [ -f "$DB_DIR/lego.db" ]; then
     "ls -1t '$DB_DIR'/lego.db.pre-deploy.*[0-9] 2>/dev/null | tail -n +$((KEEP + 1)) | xargs -r -I{} rm -f {} {}.commit"
 fi
 
-git checkout -B "$BRANCH" FETCH_HEAD
-git reset --hard FETCH_HEAD
-if [ ! -d node_modules ] || ! git diff --quiet "$OLD" "$NEW" -- package-lock.json; then
-  echo "==> npm ci"; npm ci 2>&1 | tail -n 3
+BL git checkout -B "$BRANCH" FETCH_HEAD
+BL git reset --hard FETCH_HEAD
+if [ ! -d node_modules ] || ! BL git diff --quiet "$OLD" "$NEW" -- package-lock.json; then
+  echo "==> npm ci"; BL npm ci 2>&1 | tail -n 3
 fi
-echo "==> Building"; npm run build 2>&1 | tail -n 3
+echo "==> Building"; BL npm run build 2>&1 | tail -n 3
 
 echo "==> Restarting"
 sudo -n systemctl restart brick-log
@@ -80,6 +83,6 @@ if [ "$ok" != "1" ]; then
   echo "Previous commit was $OLD. Use deploy/restore-pi.sh to roll back." >&2
   exit 1
 fi
-echo "==> Healthy (/ => $code). Now at: $(git log --oneline -1)"
+echo "==> Healthy (/ => $code). Now at: $(BL git log --oneline -1)"
 REMOTE
 echo "==> Done."
