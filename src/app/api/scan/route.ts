@@ -3,7 +3,7 @@ import { listCollection } from "@/lib/collection";
 import { error, json, rateLimit, readJson, requireOwner } from "@/lib/http";
 import { summarizeOwnership } from "@/lib/ownership";
 import { resolveBarcode } from "@/lib/product-lookup";
-import { parseScanPayload } from "@/lib/scan-parse";
+import { bookletSetNumber, parseScanPayload } from "@/lib/scan-parse";
 import { defaultStatusForScan, shouldPromptMoveToBuilt } from "@/lib/scan-workflow";
 import { findOwnedCopies, findUnbuiltMatch } from "@/lib/sets";
 import type { ScanResolution } from "@/lib/types";
@@ -87,6 +87,14 @@ export async function POST(request: Request) {
       resolution.lookup = null;
     }
     if (resolution.lookup) resolution.setNumber = resolution.lookup.setNumber;
+
+    // A booklet QR's set number is decoded from the URL, so ask the user to
+    // confirm it when the catalog does not know it.
+    if (!resolution.lookup && !confirmedSet && bookletSetNumber(parsed.raw)) {
+      resolution.needsSetNumber = true;
+      resolution.message = `This booklet points to set ${resolution.setNumber}, but the catalog has no match. Check the number on the booklet cover.`;
+      return json(resolution);
+    }
 
     resolution.ownership = await ownershipFor(owner, resolution.setNumber, resolution.barcode);
     resolution.unbuiltMatch = await findUnbuiltMatch(owner, resolution.setNumber, resolution.barcode);

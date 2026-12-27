@@ -78,10 +78,31 @@ assert.equal(qrWithoutUnbuilt.setNumber, "10307");
 assert.equal(qrWithoutUnbuilt.promptMoveToBuilt, false);
 assert.equal(qrWithoutUnbuilt.defaultStatus, "built");
 
-const bookletWithoutSet = await api("/api/scan", {
+// Booklet QR codes carry the zero-padded set number in the URL path.
+const bookletScan = await api("/api/scan", {
   method: "POST",
   body: JSON.stringify({
     text: "https://lego.com/GO/38/0042171/6509262/JVSKX95JPPVHQHRQ5",
+    format: "QRCode",
+  }),
+});
+assert.equal(bookletScan.kind, "qr");
+assert.equal(bookletScan.setNumber.split("-")[0], "42171");
+assert.equal(bookletScan.defaultStatus, "built");
+
+const bookletRedirect = await api("/api/scan", {
+  method: "POST",
+  body: JSON.stringify({
+    text: "https://redirect.prod.dbix.i.lego.com/0042171/6509262/JVSKX95JPPVHQHRQ5",
+    format: "QRCode",
+  }),
+});
+assert.equal(bookletRedirect.setNumber.split("-")[0], "42171");
+
+const bookletWithoutSet = await api("/api/scan", {
+  method: "POST",
+  body: JSON.stringify({
+    text: "https://www.lego.com/scan?code=JVSKX95JPPVHQHRQ5",
     format: "QRCode",
   }),
 });

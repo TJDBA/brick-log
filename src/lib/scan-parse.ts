@@ -18,6 +18,21 @@ export function normalizeSetNumber(value: string): string {
   return match[2] ? `${match[1]}-${match[2]}` : match[1];
 }
 
+// Instruction-booklet QR codes look like
+//   https://lego.com/GO/38/0042171/6509262/JVSKX95JPPVHQHRQ5
+// and redirect to https://redirect.prod.dbix.i.lego.com/0042171/6509262/...
+// The first 7-digit segment is the set number, zero-padded (0042171 = 42171);
+// the second is the booklet's own element ID, not a set number.
+const BOOKLET_GO = /lego\.com\/GO\/\d+\/(\d{7})\/\d{6,8}(?:\/|$)/i;
+const BOOKLET_REDIRECT = /dbix\.i\.lego\.com\/(\d{7})\/\d{6,8}(?:\/|$)/i;
+
+export function bookletSetNumber(payload: string): string {
+  const match = payload.match(BOOKLET_GO) ?? payload.match(BOOKLET_REDIRECT);
+  if (!match?.[1]) return "";
+  const set = match[1].replace(/^0+/, "");
+  return /^\d{3,7}$/.test(set) ? set : "";
+}
+
 export function extractSetNumber(payload: string): string {
   const text = payload.trim();
   if (!text) return "";
@@ -25,6 +40,9 @@ export function extractSetNumber(payload: string): string {
   if (/^\d{3,7}(?:-\d{1,2})?$/.test(text)) {
     return normalizeSetNumber(text);
   }
+
+  const booklet = bookletSetNumber(text);
+  if (booklet) return booklet;
 
   if (GO_PATH.test(text) || /lego\.com\/scan\?/i.test(text) || INSTRUCTION_PDF.test(text)) {
     return "";
