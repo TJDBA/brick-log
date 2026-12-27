@@ -36,9 +36,8 @@ ssh -o BatchMode=yes -o ConnectTimeout=15 "$PI_HOST" \
 set -euo pipefail
 BRANCH="$1"; FORCE="$2"; BACKUP="$3"; APP_DIR="$4"; DB_DIR="$5"; PORT="$6"; KEEP="$7"
 export PATH="/opt/node22/bin:$PATH"
-cd "$APP_DIR"
 # The app dir is owned by the service user, so git/npm/build all run as it.
-BL() { sudo -n -u bricklog env HOME="$DB_DIR/.home" PATH="$PATH" "$@"; }
+BL() { sudo -n -u bricklog env HOME="$DB_DIR/.home" PATH="$PATH" sh -c 'cd "$0" && exec "$@"' "$APP_DIR" "$@"; }
 BL mkdir -p "$DB_DIR/.home"
 
 BL git fetch origin "$BRANCH"
@@ -64,7 +63,7 @@ fi
 
 BL git checkout -B "$BRANCH" FETCH_HEAD
 BL git reset --hard FETCH_HEAD
-if [ ! -d node_modules ] || ! BL git diff --quiet "$OLD" "$NEW" -- package-lock.json; then
+if ! BL test -d node_modules || ! BL git diff --quiet "$OLD" "$NEW" -- package-lock.json; then
   echo "==> npm ci"; BL npm ci 2>&1 | tail -n 3
 fi
 echo "==> Building"; BL npm run build 2>&1 | tail -n 3

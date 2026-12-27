@@ -30,7 +30,7 @@ ssh -o BatchMode=yes "$PI_HOST" bash -s -- "$NAME" "$WITH_CODE" "$DB_DIR" "$APP_
 set -euo pipefail
 NAME="$1"; WITH_CODE="$2"; DB_DIR="$3"; APP_DIR="$4"; PORT="$5"
 export PATH="/opt/node22/bin:$PATH"
-BL() { sudo -n -u bricklog env HOME="$DB_DIR/.home" PATH="$PATH" "$@"; }
+BL() { sudo -n -u bricklog env HOME="$DB_DIR/.home" PATH="$PATH" sh -c 'cd "$0" && exec "$@"' "$APP_DIR" "$@"; }
 B="$DB_DIR/$NAME"
 BL test -f "$B" || { echo "No such backup: $B" >&2; exit 1; }
 sudo -n systemctl stop brick-log
@@ -40,7 +40,7 @@ sudo -n -u bricklog rm -f "$DB_DIR/lego.db-wal" "$DB_DIR/lego.db-shm"
 sudo -n -u bricklog cp "$B" "$DB_DIR/lego.db"
 echo "==> Restored $NAME (previous DB kept as lego.db.pre-restore.$TS)"
 if [ "$WITH_CODE" = 1 ] && BL test -f "$B.commit"; then
-  cd "$APP_DIR"; C="$(BL cat "$B.commit")"
+  C="$(BL cat "$B.commit")"
   BL git checkout -q "$C"; BL npm ci 2>&1 | tail -n 2; BL npm run build 2>&1 | tail -n 2
   echo "==> Code at $C"
 fi

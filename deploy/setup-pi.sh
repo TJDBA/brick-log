@@ -63,8 +63,7 @@ log "Installing dependencies and building (as ${APP_USER})"
 # The app dir belongs to the service user, which also builds and deploys it.
 sudo chown -R "$APP_USER":"$APP_USER" "$APP_DIR"
 sudo mkdir -p "$DATA_DIR/.home" && sudo chown "$APP_USER":"$APP_USER" "$DATA_DIR/.home"
-BL() { sudo -u "$APP_USER" env HOME="$DATA_DIR/.home" PATH="$PATH" "$@"; }
-cd "$APP_DIR"
+BL() { sudo -u "$APP_USER" env HOME="$DATA_DIR/.home" PATH="$PATH" sh -c 'cd "$0" && exec "$@"' "$APP_DIR" "$@"; }
 BL git config --global --add safe.directory "$APP_DIR"
 BL npm ci
 BL npm run build
