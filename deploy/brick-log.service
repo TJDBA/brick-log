@@ -1,19 +1,29 @@
+# systemd unit for Brick Log on the Raspberry Pi (installed by setup-pi.sh).
+# Listens on localhost only; Cloudflare Tunnel reaches it at http://localhost:3001.
 [Unit]
 Description=Brick Log LEGO collection
 After=network.target
 
 [Service]
 Type=simple
+User=bricklog
+Group=bricklog
 WorkingDirectory=/opt/brick-log
 Environment=NODE_ENV=production
-Environment=PORT=3000
-Environment=HOST=0.0.0.0
-Environment=DATA_DIR=/opt/brick-log/data
+Environment=PORT=3001
+Environment=HOST=127.0.0.1
+Environment=DATA_DIR=/var/lib/brick-log
 Environment=BASE_PATH=
-ExecStart=/usr/bin/node scripts/start.mjs
+# Node 22.13+ is required (node:sqlite). Installed side by side in /opt/node22
+# so other apps on the Pi keep their own Node.
+ExecStart=/opt/node22/bin/node scripts/start.mjs
 Restart=on-failure
-RestartSec=3
-User=pi
+RestartSec=5
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/brick-log
 
 [Install]
 WantedBy=multi-user.target
