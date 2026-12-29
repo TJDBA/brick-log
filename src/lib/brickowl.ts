@@ -91,3 +91,24 @@ export async function cachedSetPrices(setNumber: string): Promise<SetPrices | "n
   cache.owlPrices.set(key, { at: Date.now(), value });
   return value;
 }
+
+// ---- Minifigures ---------------------------------------------------------
+// A minifigure is looked up by its Rebrickable ID (fig-001071), the same ID the
+// catalog search gives. Prices are informational and never added to a set's
+// or the collection's value.
+
+export async function lookupFigPrices(figNumber: string): Promise<SetPrices | "not-found"> {
+  const idData = await owl<{ boids?: string[] }>("catalog/id_lookup", { id: figNumber, type: "Minifigure", id_type: "rebrickable_id" });
+  const boid = idData?.boids?.[0];
+  if (!boid) return "not-found";
+  const data = await owl<Record<string, string>>("catalog/price_history", { boid });
+  if (!data) return { newGbp: null, usedGbp: null };
+  return {
+    newGbp: pick(data, ["6months_average_new", "2year_average_new", "current_average_new"]),
+    usedGbp: pick(data, ["6months_average_used", "2year_average_used", "current_average_used"]),
+  };
+}
+
+export function brickOwlFigLink(figNumber: string): string {
+  return `https://www.brickowl.com/search/catalog?query=${encodeURIComponent(figNumber)}&jump=1&utm_source=BrickLog`;
+}

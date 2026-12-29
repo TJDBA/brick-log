@@ -1318,3 +1318,21 @@ h1 {
 .shop-card.owned .market .pricey {
   color: #ffc58a;
 }
+
+.fig-price {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #efe6d8;
+}
+
+.fig-price small {
+  color: var(--muted);
+}
+
+.fig-price a {
+  color: var(--red-dark);
+}
+
+.fig-set-row {
+  grid-template-columns: 1fr auto;
+}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BulkScan, BulkToggle } from "@/components/BulkScan";
 import { FigSearch } from "@/components/FigSearch";
+import { FigPriceLine, FigSheet, type FigPriceInfo } from "@/components/FigSheet";
 import { SetGroupSheet } from "@/components/SetGroupSheet";
 import { buildFigEntries, ORIGIN_LABELS, type FigOrigin } from "@/lib/figs";
 import { formatMoney, groupKey, groupSets } from "@/lib/groups";
@@ -118,6 +119,10 @@ export function BrickLogApp() {
   const [statusFilter, setStatusFilter] = useState<"all" | "built" | "unbuilt" | "wishlist">("all");
   const [themeFilter, setThemeFilter] = useState("all");
   const [figFilter, setFigFilter] = useState<"all" | FigOrigin>("all");
+  const [selectedFigKey, setSelectedFigKey] = useState<string | null>(null);
+  const [figPrices, setFigPrices] = useState<Record<string, FigPriceInfo>>({});
+  const [figPricesBusy, setFigPricesBusy] = useState(false);
+  const [figPricesMessage, setFigPricesMessage] = useState("");
   const [litOnly, setLitOnly] = useState(false);
   const [fillBusy, setFillBusy] = useState(false);
   const [fillMessage, setFillMessage] = useState("");
@@ -152,12 +157,14 @@ export function BrickLogApp() {
   const selected = sets.find((set) => set.id === selectedId) ?? null;
 
   const refresh = useCallback(async () => {
-    const [setData, figData] = await Promise.all([
+    const [setData, figData, priceData] = await Promise.all([
       api<{ sets: CollectionSet[] }>("/api/sets"),
       api<{ minifigs: CollectionMinifig[] }>("/api/minifigs"),
+      api<{ prices: Record<string, FigPriceInfo> }>("/api/figs/prices").catch(() => ({ prices: {} as Record<string, FigPriceInfo> })),
     ]);
     setSets(setData.sets);
     setFigs(figData.minifigs);
+    setFigPrices(priceData.prices);
   }, []);
 
   useEffect(() => {
@@ -274,6 +281,9 @@ export function BrickLogApp() {
     [sets],
   );
 
+  const allFigEntries = useMemo(() => buildFigEntries(sets, figs), [sets, figs]);
+  const selectedFig = selectedFigKey ? (allFigEntries.find((entry) => entry.key === selectedFigKey) ?? null) : null;
+
   const stats = useMemo(() => {
     const built = sets.filter((set) => set.status === "built").reduce((sum, set) => sum + set.quantity, 0);
     const unbuilt = sets.filter((set) => set.status === "unbuilt").reduce((sum, set) => sum + set.quantity, 0);
@@ -366,6 +376,24 @@ export function BrickLogApp() {
       setError(err instanceof Error ? err.message : "Could not look up values");
     } finally {
       setValuesBusy(false);
+    }
+  }
+
+  async function fillFigPrices() {
+    setFigPricesBusy(true);
+    setFigPricesMessage("");
+    setError("");
+    try {
+      const data = await api<{ looked: number; priced: number; unpriced: number; remaining: number }>("/api/figs/fill-prices", { method: "POST" });
+      await refresh();
+      const parts = [`Looked up ${data.looked} minifigures, found prices for ${data.priced}.`];
+      if (data.unpriced) parts.push(`${data.unpriced} are not listed on Brick Owl.`);
+      if (data.remaining) parts.push(`${data.remaining} more to do. Run it again to continue.`);
+      setFigPricesMessage(parts.join(" "));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not look up minifigure prices");
+    } finally {
+      setFigPricesBusy(false);
     }
   }
 
@@ -766,8 +794,8 @@ export function BrickLogApp() {
                     });
                     setEditingFigId(fig.loose.id);
                     setFigForm(true);
-                  } else if (fig.setKey) {
-                    setSelectedKey(fig.setKey);
+                  } else {
+                    setSelectedFigKey(fig.key);
                   }
                 }}
               >
@@ -781,6 +809,9 @@ export function BrickLogApp() {
                   </span>
                   <span>
                     <em className={`origin-tag ${fig.origin}`}>{ORIGIN_LABELS[fig.origin]}</em>
+                    {figPrices[fig.figNumber.toLowerCase()]?.newUsd != null ? (
+                      <em className="value-tag"> ≈ {formatMoney(figPrices[fig.figNumber.toLowerCase()]!.newUsd!)}</em>
+                    ) : null}
                   </span>
                   {fig.setNumber ? (
                     <span>
@@ -822,6 +853,11 @@ export function BrickLogApp() {
             .
           </p>
           {valuesMessage ? <p role="status">{valuesMessage}</p> : null}
+          <button type="button" className="btn primary" onClick={() => void fillFigPrices()} disabled={figPricesBusy}>
+            {figPricesBusy ? "Looking up minifigure prices…" : "Look up minifigure prices"}
+          </button>
+          <p className="muted">Minifigure prices are for your information. They are not added to any set or collection value.</p>
+          {figPricesMessage ? <p role="status">{figPricesMessage}</p> : null}
           <button type="button" className="btn primary" onClick={() => void fillRetail()} disabled={retailBusy}>
             {retailBusy ? "Looking up retail prices…" : "Look up original retail prices"}
           </button>
@@ -1021,6 +1057,15 @@ export function BrickLogApp() {
         </div>
       ) : null}
 
+      {selectedFig && !selectedGroup && !formOpen ? (
+        <FigSheet
+          entry={selectedFig}
+          related={allFigEntries.filter((entry) => entry.figNumber && entry.figNumber === selectedFig.figNumber && entry.setKey)}
+          onClose={() => setSelectedFigKey(null)}
+          onViewSet={(setKey) => setSelectedKey(setKey)}
+        />
+      ) : null}
+
       {selectedGroup && !selected && !formOpen ? (
         <SetGroupSheet
           group={selectedGroup}
@@ -1144,6 +1189,7 @@ export function BrickLogApp() {
               />
             ) : null}
             {figDraft.imageUrl ? <img className="hero" src={figDraft.imageUrl} alt="" /> : null}
+            <FigPriceLine figNumber={figDraft.figNumber} />
             <div className="form-grid">
               <label>
                 Figure ID
