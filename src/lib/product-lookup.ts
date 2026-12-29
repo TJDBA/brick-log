@@ -1,7 +1,7 @@
 import { barcodeVariants, canonicalBarcode, digitsOnly } from "./barcode";
 import { findSavedBarcode } from "./barcodes";
-import { lookupSet } from "./catalog";
-import { extractSetNumber, normalizeSetNumber } from "./scan-parse";
+import { catalogHasSet, findSetNumberInText, lookupSet, matchSetByTitle } from "./catalog";
+import { normalizeSetNumber } from "./scan-parse";
 import type { LookupResult } from "./types";
 
 type ProductHit = {
@@ -16,12 +16,20 @@ function hits(): Map<string, ProductHit | null> {
   return cache.barcodeHits;
 }
 
-function setNumberFromProduct(title: string, model: string): string {
-  const modelDigits = digitsOnly(model);
-  if (/^\d{3,7}$/.test(model.trim()) || /^\d{3,7}$/.test(modelDigits)) {
-    return normalizeSetNumber(model.trim() || modelDigits);
+// The listing's "model" is usually a LEGO item number (6380186) that the
+// catalog does not know, so the set number comes from the title first.
+async function pickSetNumber(title: string, model: string): Promise<string> {
+  try {
+    const fromTitle = await findSetNumberInText(title);
+    if (fromTitle) return fromTitle;
+    const modelDigits = digitsOnly(model);
+    for (const candidate of [model.trim(), modelDigits]) {
+      if (/^\d{3,7}$/.test(candidate) && (await catalogHasSet(candidate))) return normalizeSetNumber(candidate);
+    }
+    return title ? await matchSetByTitle(title) : "";
+  } catch {
+    return "";
   }
-  return extractSetNumber(title) || extractSetNumber(`LEGO ${title}`);
 }
 
 async function lookupUpcItemDb(barcode: string): Promise<ProductHit | null> {
@@ -39,7 +47,7 @@ async function lookupUpcItemDb(barcode: string): Promise<ProductHit | null> {
   const item = data.items?.[0];
   if (!item) return null;
   const title = (item.title ?? "").trim();
-  const setNumber = setNumberFromProduct(title, item.model ?? "");
+  const setNumber = await pickSetNumber(title, item.model ?? "");
   if (!title && !setNumber) return null;
   return { title, setNumber };
 }
@@ -60,7 +68,7 @@ async function lookupUpcItemDbPage(barcode: string): Promise<ProductHit | null> 
     if (!rawTitle.includes(barcode)) continue;
     const title = rawTitle.replace(/^(?:EAN|UPC)\s+\d+\s+-\s+/i, "").trim();
     if (!title || /not found|invalid|upc lookup/i.test(title)) continue;
-    return { title, setNumber: setNumberFromProduct(title, "") };
+    return { title, setNumber: await pickSetNumber(title, "") };
   }
   return null;
 }

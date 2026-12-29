@@ -332,3 +332,91 @@ export async function searchMinifigs(rawQuery: string, limit = 30): Promise<Mini
   scored.sort((a, b) => b.score - a.score || a.entry.fig.name.localeCompare(b.entry.fig.name));
   return scored.slice(0, limit).map(({ entry }) => ({ ...entry.fig, setHint: entry.setHint, series: entry.series }));
 }
+
+// ---- Finding a set number from a product title -------------------------------
+// Retailer listings carry a LEGO "item number" (6380186, 6550804) that
+// Rebrickable does not know. The set number people use is in the title.
+
+const TITLE_STOP = new Set([
+  "the", "and", "of", "a", "an", "with", "in", "to", "for", "set", "lego", "building", "toy", "kit", "from", "by", "on",
+]);
+
+type NamedSet = { setNum: string; words: string[]; year: number | null; pieces: number | null };
+
+const namedCache = globalThis as unknown as { legoNamedSets?: Promise<NamedSet[]> };
+
+function words(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[’']/g, "")
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+async function namedSets(): Promise<NamedSet[]> {
+  namedCache.legoNamedSets ??= setCatalog().then((catalog) => {
+    const list: NamedSet[] = [];
+    for (const entry of catalog.sets.values()) {
+      if (!/^\d{4,7}-\d+$/.test(entry.setNum)) continue;
+      const meaningful = words(entry.name).filter((word) => !TITLE_STOP.has(word));
+      if (meaningful.length < 2) continue;
+      list.push({ setNum: entry.setNum, words: meaningful, year: entry.year, pieces: entry.pieces });
+    }
+    return list;
+  });
+  return namedCache.legoNamedSets;
+}
+
+function shortSetNumber(setNum: string): string {
+  return setNum.replace(/-1$/, "");
+}
+
+export async function catalogHasSet(rawSetNumber: string): Promise<boolean> {
+  const query = normalizeSetNumber(rawSetNumber).toLowerCase();
+  if (!query) return false;
+  const catalog = await setCatalog();
+  return catalog.sets.has(query) || catalog.byBase.has(query.split("-")[0] ?? query);
+}
+
+// Numbers in the text that are real catalog sets, in reading order. Years
+// (2022) come last so "... 75290 ... 2022" picks the set.
+export async function findSetNumberInText(text: string): Promise<string> {
+  const catalog = await setCatalog();
+  const found: string[] = [];
+  for (const match of text.matchAll(/(?<![\d-])(\d{4,7})(?!\d)/g)) {
+    const number = match[1]!;
+    if (catalog.byBase.has(number) && !found.includes(number)) found.push(number);
+  }
+  const isYear = (value: string) => /^(19[89]\d|20[0-3]\d)$/.test(value);
+  const ordered = [...found.filter((value) => !isYear(value)), ...found.filter(isYear)];
+  return ordered[0] ?? "";
+}
+
+// No number in the title: find the one catalog set whose whole name appears
+// in it (all of its words). Ties are broken by the piece count in the title,
+// then the newest year; otherwise it is left unresolved.
+export async function matchSetByTitle(title: string): Promise<string> {
+  const raw = words(title);
+  const titleWords = new Set(raw);
+  // Retailers turn "Skywalker's" into "Skywalker s".
+  raw.forEach((word, index) => {
+    if (raw[index + 1] === "s") titleWords.add(`${word}s`);
+  });
+  if (titleWords.size < 2) return "";
+  const list = await namedSets();
+  let matches = list.filter((entry) => entry.words.every((word) => titleWords.has(word)));
+  if (matches.length === 0) return "";
+  const longest = Math.max(...matches.map((entry) => entry.words.length));
+  matches = matches.filter((entry) => entry.words.length === longest);
+  if (matches.length > 1) {
+    const byPieces = matches.filter((entry) => entry.pieces !== null && titleWords.has(String(entry.pieces)));
+    if (byPieces.length > 0) matches = byPieces;
+  }
+  if (matches.length > 1) {
+    const newest = Math.max(...matches.map((entry) => entry.year ?? 0));
+    const latest = matches.filter((entry) => (entry.year ?? 0) === newest);
+    if (latest.length === 1) matches = latest;
+  }
+  const bases = new Set(matches.map((entry) => entry.setNum.split("-")[0]));
+  return bases.size === 1 ? shortSetNumber(matches[0]!.setNum) : "";
+}
