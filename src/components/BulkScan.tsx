@@ -24,6 +24,7 @@ type LogEntry = {
 type Pending =
   | { kind: "number"; result: ScanResolution }
   | { kind: "move"; result: ScanResolution }
+  | { kind: "owned"; result: ScanResolution; status: SetStatus; savedBarcode: string }
   | { kind: "again"; result: ScanResolution; status: SetStatus };
 
 const DEBOUNCE_MS = 2500;
@@ -35,6 +36,13 @@ function nameOf(result: ScanResolution): string {
 // Box barcode -> Unbuilt. Booklet QR code -> Built.
 function statusOf(result: ScanResolution): SetStatus {
   return result.kind === "barcode" ? "unbuilt" : "built";
+}
+
+function ownedLabel(result: ScanResolution): string {
+  const parts: string[] = [];
+  if (result.ownership.built) parts.push(`${result.ownership.built} Built`);
+  if (result.ownership.unbuilt) parts.push(`${result.ownership.unbuilt} Unbuilt`);
+  return parts.join(" · ");
 }
 
 function sessionKey(result: ScanResolution, status: SetStatus): string {
@@ -100,6 +108,21 @@ export function BulkScan({ onClose, onChanged, onBulkOff }: BulkScanProps) {
     [onChanged, record],
   );
 
+  const saveBarcodeOnOwned = useCallback(
+    async (result: ScanResolution): Promise<string> => {
+      if (!result.barcode) return "";
+      const targets = result.ownership.sets.filter(
+        (set) => (set.status === "built" || set.status === "unbuilt") && !set.barcode,
+      );
+      for (const set of targets) {
+        await api(`/api/sets/${set.id}`, { method: "PATCH", body: JSON.stringify({ barcode: result.barcode }) });
+      }
+      if (targets.length > 0) await onChanged();
+      return targets.length > 0 ? result.barcode : "";
+    },
+    [onChanged],
+  );
+
   const process = useCallback(
     async (text: string, format = "", setNumber?: string, typed = false) => {
       const raw = text.trim();
@@ -129,6 +152,13 @@ export function BulkScan({ onClose, onChanged, onBulkOff }: BulkScanProps) {
           setPending({ kind: "move", result });
           return;
         }
+        if (result.ownership.owned) {
+          // A box barcode teaches the owned set its barcode (when it has none),
+          // whatever you answer next. No question needed for that part.
+          const savedBarcode = result.kind === "barcode" ? await saveBarcodeOnOwned(result) : "";
+          setPending({ kind: "owned", result, status, savedBarcode });
+          return;
+        }
         if (seen.current.has(sessionKey(result, status))) {
           setPending({ kind: "again", result, status });
           return;
@@ -141,7 +171,7 @@ export function BulkScan({ onClose, onChanged, onBulkOff }: BulkScanProps) {
         setBusy(false);
       }
     },
-    [add],
+    [add, saveBarcodeOnOwned],
   );
 
   const onDetected = useCallback(
@@ -283,6 +313,30 @@ export function BulkScan({ onClose, onChanged, onBulkOff }: BulkScanProps) {
             </button>
             <button type="button" className="btn shop-next" disabled={busy} onClick={() => setPending(null)}>
               Skip
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {pending?.kind === "owned" ? (
+        <section className="shop-card missing" role="status">
+          <p className="shop-badge">YOU ALREADY HAVE THIS</p>
+          <strong>{nameOf(pending.result)}</strong>
+          <span>
+            #{pending.result.setNumber} · {ownedLabel(pending.result)}.
+            {pending.savedBarcode ? " Barcode saved to this set." : ""} Add another {pending.status === "built" ? "Built" : "Unbuilt"} copy?
+          </span>
+          <div className="shop-card-actions">
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy}
+              onClick={() => void run(() => add(pending.result, pending.status))}
+            >
+              Yes, add another {pending.status === "built" ? "Built" : "Unbuilt"} copy
+            </button>
+            <button type="button" className="btn shop-next" disabled={busy} onClick={() => setPending(null)}>
+              No, skip it
             </button>
           </div>
         </section>
