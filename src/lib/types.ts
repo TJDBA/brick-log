@@ -1,12 +1,10 @@
 export const STATUSES = ["built", "unbuilt", "wishlist", "sold"] as const;
 export const CONDITIONS = ["sealed", "complete_box", "complete", "incomplete"] as const;
 export const FIG_STATUSES = ["owned", "built", "wishlist"] as const;
-export const LIGHT_KITS = ["none", "owned", "installed", "wishlist"] as const;
 
 export type SetStatus = (typeof STATUSES)[number];
 export type SetCondition = (typeof CONDITIONS)[number];
 export type FigStatus = (typeof FIG_STATUSES)[number];
-export type LightKit = (typeof LIGHT_KITS)[number];
 
 export type SetMinifig = {
   id: string;
@@ -32,7 +30,7 @@ export type CollectionSet = {
   notes: string;
   imageUrl: string;
   barcode: string;
-  lightKit: LightKit;
+  lightKits: number;
   hasPhoto: boolean;
   isSample: boolean;
   minifigs: SetMinifig[];
@@ -68,7 +66,7 @@ export type SetInput = {
   notes?: string;
   imageUrl?: string;
   barcode?: string;
-  lightKit?: LightKit;
+  lightKits?: number;
   isSample?: boolean;
 };
 
@@ -149,13 +147,6 @@ export const FIG_STATUS_LABELS: Record<FigStatus, string> = {
   owned: "Owned",
   built: "Built",
   wishlist: "Wishlist",
-};
-
-export const LIGHT_KIT_LABELS: Record<LightKit, string> = {
-  none: "No kit",
-  owned: "Have kit",
-  installed: "Installed",
-  wishlist: "Want kit",
 };
 
 export const STATUS_CYCLE: Record<SetStatus, SetStatus> = {

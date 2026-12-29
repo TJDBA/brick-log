@@ -2,20 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BulkScan, BulkToggle } from "@/components/BulkScan";
+import { SetGroupSheet } from "@/components/SetGroupSheet";
+import { groupKey, groupSets } from "@/lib/groups";
 import { Scanner } from "@/components/Scanner";
 import { ShoppingMode } from "@/components/ShoppingMode";
 import { api } from "@/lib/client";
 import { IMPORT_FIELDS, type ImportField } from "@/lib/import-map";
 import {
   FIG_STATUS_LABELS,
-  LIGHT_KIT_LABELS,
-  LIGHT_KITS,
   PRESET_THEMES,
   STATUS_LABELS,
   type CollectionMinifig,
   type CollectionSet,
   type FigStatus,
-  type LightKit,
   type LookupResult,
   type MinifigLookupResult,
   type OwnershipSummary,
@@ -107,10 +106,6 @@ function toInput(draft: Draft): SetInput {
   };
 }
 
-function setImage(set: CollectionSet) {
-  return set.imageUrl;
-}
-
 export function BrickLogApp() {
   const [sets, setSets] = useState<CollectionSet[]>([]);
   const [figs, setFigs] = useState<CollectionMinifig[]>([]);
@@ -125,6 +120,7 @@ export function BrickLogApp() {
   const [fillMessage, setFillMessage] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
@@ -205,7 +201,6 @@ export function BrickLogApp() {
     return sets
       .filter((set) => (statusFilter === "all" ? true : set.status === statusFilter))
       .filter((set) => (themeFilter === "all" ? true : (set.theme || NO_THEME) === themeFilter))
-      .filter((set) => (litOnly ? set.lightKit !== "none" : true))
       .filter((set) => {
         if (!needle) return true;
         return [set.setNumber, set.name, set.theme, set.barcode, ...set.minifigs.map((fig) => fig.name)]
@@ -214,7 +209,21 @@ export function BrickLogApp() {
           .includes(needle);
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [sets, query, statusFilter, themeFilter, litOnly]);
+  }, [sets, query, statusFilter, themeFilter]);
+
+  const visibleGroups = useMemo(
+    () => groupSets(visibleSets).filter((group) => (litOnly ? group.lightKits > 0 : true)),
+    [visibleSets, litOnly],
+  );
+  const selectedGroup = useMemo(
+    () => (selectedKey ? (groupSets(sets).find((group) => group.key === selectedKey) ?? null) : null),
+    [sets, selectedKey],
+  );
+
+  // Close the group sheet if its last copy was removed.
+  useEffect(() => {
+    if (selectedKey && !loading && !selectedGroup) setSelectedKey(null);
+  }, [selectedKey, selectedGroup, loading]);
 
   // Themes that exist in the collection, with how many sets each has.
   const themeOptions = useMemo(() => {
@@ -333,16 +342,6 @@ export function BrickLogApp() {
       setError(err instanceof Error ? err.message : "Could not look up missing details");
     } finally {
       setFillBusy(false);
-    }
-  }
-
-  async function setLightKit(set: CollectionSet, lightKit: LightKit) {
-    if (set.lightKit === lightKit) return;
-    try {
-      await api(`/api/sets/${set.id}`, { method: "PATCH", body: JSON.stringify({ lightKit }) });
-      await refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update the light kit");
     }
   }
 
@@ -529,7 +528,7 @@ export function BrickLogApp() {
               onClick={() => {
                 const first = banner.sets[0];
                 if (first) {
-                  setSelectedId(first.id);
+                  setSelectedKey(groupKey(first.setNumber));
                   setTab("sets");
                 }
               }}
@@ -625,18 +624,27 @@ export function BrickLogApp() {
           ) : null}
 
           <section className={viewMode === "grid" ? "grid" : "list"}>
-            {visibleSets.map((set) => (
-              <button key={set.id} type="button" className="set-card" onClick={() => setSelectedId(set.id)}>
-                <div className="thumb">{setImage(set) ? <img src={setImage(set)} alt="" /> : <span>{set.setNumber}</span>}</div>
+            {visibleGroups.map((group) => (
+              <button key={group.key} type="button" className="set-card" onClick={() => setSelectedKey(group.key)}>
+                <div className="thumb">{group.imageUrl ? <img src={group.imageUrl} alt="" /> : <span>{group.setNumber}</span>}</div>
                 <div className="set-copy">
-                  <strong>{set.name}</strong>
+                  <strong>{group.name}</strong>
                   <span>
-                    #{set.setNumber}
-                    {set.theme ? ` · ${set.theme}` : ""}
-                    {set.quantity > 1 ? ` · ×${set.quantity}` : ""}
+                    #{group.setNumber}
+                    {group.theme ? ` · ${group.theme}` : ""}
                   </span>
-                  <em className={`status ${set.status}`}>{STATUS_LABELS[set.status]}</em>
-                  {set.lightKit !== "none" ? <em className={`light-kit ${set.lightKit}`}>💡 {LIGHT_KIT_LABELS[set.lightKit]}</em> : null}
+                  {group.owned > 0 ? (
+                    <em className="owned-count">{group.owned} owned</em>
+                  ) : (
+                    <em className="status wishlist">{group.wishlist > 0 ? "Wishlist" : "Not owned"}</em>
+                  )}
+                  {group.owned > 0 ? (
+                    <span className="break-line">
+                      {group.built > 0 ? <em className="status built">{group.built} Built</em> : null}
+                      {group.unbuilt > 0 ? <em className="status unbuilt">{group.unbuilt} Unbuilt</em> : null}
+                    </span>
+                  ) : null}
+                  {group.lightKits > 0 ? <em className="light-kit">💡 ×{group.lightKits}</em> : null}
                 </div>
               </button>
             ))}
@@ -880,6 +888,16 @@ export function BrickLogApp() {
         </div>
       ) : null}
 
+      {selectedGroup && !selected && !formOpen ? (
+        <SetGroupSheet
+          group={selectedGroup}
+          onClose={() => setSelectedKey(null)}
+          onChanged={refresh}
+          onOpenRow={(id) => setSelectedId(id)}
+          onError={setError}
+        />
+      ) : null}
+
       {selected && !formOpen ? (
         <div className="sheet" role="dialog" aria-modal="true" aria-label="Set details">
           <div className="sheet-card">
@@ -902,21 +920,6 @@ export function BrickLogApp() {
               <button type="button" className={selected.status !== "built" ? "on unbuilt" : ""} onClick={() => void toggleBuilt(selected)}>
                 Unbuilt
               </button>
-            </div>
-            <h3>Light kit</h3>
-            <div className="chip-row light-kit-row" role="radiogroup" aria-label="Light kit">
-              {LIGHT_KITS.map((kit) => (
-                <button
-                  key={kit}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected.lightKit === kit}
-                  className={`chip ${selected.lightKit === kit ? "on" : ""}`}
-                  onClick={() => void setLightKit(selected, kit)}
-                >
-                  {LIGHT_KIT_LABELS[kit]}
-                </button>
-              ))}
             </div>
             <h3>Minifigures</h3>
             <div className="fig-tags">
@@ -1136,7 +1139,7 @@ export function BrickLogApp() {
           onChanged={refresh}
           onViewSet={(set) => {
             setShopOpen(false);
-            setSelectedId(set.id);
+            setSelectedKey(groupKey(set.setNumber));
             setTab("sets");
           }}
         />

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "./db";
 import { barcodeVariants } from "./barcode";
 import { rememberBarcode } from "./barcodes";
-import type { CollectionSet, LightKit, SetCondition, SetInput, SetStatus } from "./types";
+import type { CollectionSet, SetCondition, SetInput, SetStatus } from "./types";
 
 const MAX_SETS = 3000;
 
@@ -22,7 +22,7 @@ type SetRow = {
   notes: string;
   image_url: string;
   barcode: string;
-  light_kit: string;
+  light_kits: number | string;
   has_photo: boolean | string | number;
   is_sample: boolean | string | number;
   created_at: string | Date;
@@ -31,7 +31,7 @@ type SetRow = {
 
 const LIST_COLUMNS = `
   id, set_number, name, theme, year, pieces, quantity, status, condition,
-  purchase_price, purchase_date, location, notes, image_url, barcode, light_kit,
+  purchase_price, purchase_date, location, notes, image_url, barcode, light_kits,
   (photo_data is not null) as has_photo, is_sample, created_at, updated_at
 `;
 
@@ -73,7 +73,7 @@ export function mapSet(row: SetRow): CollectionSet {
     notes: row.notes,
     imageUrl: row.image_url,
     barcode: row.barcode,
-    lightKit: (row.light_kit || "none") as LightKit,
+    lightKits: asNumber(row.light_kits) ?? 0,
     hasPhoto: asBool(row.has_photo),
     isSample: asBool(row.is_sample),
     minifigs: [],
@@ -108,7 +108,7 @@ export async function createSet(owner: string, input: SetInput): Promise<Collect
   await sql(
     `insert into sets (
       id, owner, set_number, name, theme, year, pieces, quantity, status, condition,
-      purchase_price, purchase_date, location, notes, image_url, barcode, is_sample, light_kit
+      purchase_price, purchase_date, location, notes, image_url, barcode, is_sample, light_kits
     ) values (
       $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18
     )`,
@@ -130,7 +130,7 @@ export async function createSet(owner: string, input: SetInput): Promise<Collect
       input.imageUrl ?? "",
       input.barcode ?? "",
       input.isSample === true,
-      input.lightKit ?? "none",
+      input.lightKits ?? 0,
     ],
   );
   const created = await getSet(owner, id);
@@ -157,13 +157,13 @@ export async function updateSet(owner: string, id: string, input: Partial<SetInp
     notes: input.notes ?? current.notes,
     imageUrl: input.imageUrl ?? current.imageUrl,
     barcode: input.barcode ?? current.barcode,
-    lightKit: input.lightKit ?? current.lightKit,
+    lightKits: input.lightKits ?? current.lightKits,
   };
   await sql(
     `update sets set
       set_number = $3, name = $4, theme = $5, year = $6, pieces = $7, quantity = $8,
       status = $9, condition = $10, purchase_price = $11, purchase_date = $12,
-      location = $13, notes = $14, image_url = $15, barcode = $16, light_kit = $17, updated_at = datetime('now')
+      location = $13, notes = $14, image_url = $15, barcode = $16, light_kits = $17, updated_at = datetime('now')
     where owner = $1 and id = $2`,
     [
       owner,
@@ -182,7 +182,7 @@ export async function updateSet(owner: string, id: string, input: Partial<SetInp
       next.notes,
       next.imageUrl,
       next.barcode,
-      next.lightKit,
+      next.lightKits,
     ],
   );
   const saved = await getSet(owner, id);
@@ -191,6 +191,26 @@ export async function updateSet(owner: string, id: string, input: Partial<SetInp
 }
 
 export async function deleteSet(owner: string, id: string): Promise<boolean> {
+  // Light kits belong to the set, not to this one row: hand them to another
+  // row of the same set so deleting the Built row does not lose the count.
+  const doomed = await getSet(owner, id);
+  if (doomed && doomed.lightKits > 0) {
+    const base = doomed.setNumber.replace(/-\d+$/, "");
+    const others = await sql<{ id: string }>(
+      `select id from sets where owner = $1 and id <> $2
+         and (set_number = $3 or set_number = $4 or set_number = $5)
+       order by case status when 'built' then 0 when 'unbuilt' then 1 else 2 end, created_at
+       limit 1`,
+      [owner, id, doomed.setNumber, base, `${base}-1`],
+    );
+    if (others[0]) {
+      await sql("update sets set light_kits = light_kits + $3, updated_at = datetime('now') where owner = $1 and id = $2", [
+        owner,
+        others[0].id,
+        doomed.lightKits,
+      ]);
+    }
+  }
   await sql("delete from set_minifigs where owner = $1 and set_id = $2", [owner, id]);
   const rows = await sql<{ id: string }>("delete from sets where owner = $1 and id = $2 returning id", [owner, id]);
   return rows.length > 0;
@@ -381,7 +401,7 @@ export async function duplicateSet(owner: string, id: string): Promise<Collectio
     notes: current.notes,
     imageUrl: current.imageUrl,
     barcode: current.barcode,
-    lightKit: current.lightKit,
+    lightKits: current.lightKits,
   });
   const photo = await readPhoto(owner, id);
   if (photo) await savePhoto(owner, copy.id, photo.mime, photo.bytes);

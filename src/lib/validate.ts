@@ -1,10 +1,8 @@
 import {
   CONDITIONS,
   FIG_STATUSES,
-  LIGHT_KITS,
   STATUSES,
   type FigStatus,
-  type LightKit,
   type MinifigInput,
   type SetCondition,
   type SetInput,
@@ -68,10 +66,6 @@ export function cleanCondition(value: unknown): SetCondition {
   return CONDITIONS.includes(value as SetCondition) ? (value as SetCondition) : "complete_box";
 }
 
-export function cleanLightKit(value: unknown): LightKit {
-  return LIGHT_KITS.includes(value as LightKit) ? (value as LightKit) : "none";
-}
-
 export function parseSetInput(body: unknown, partial = false): SetInput & Partial<SetInput> {
   if (typeof body !== "object" || body === null) {
     throw new Error("Invalid set data");
@@ -112,7 +106,7 @@ export function parseSetInput(body: unknown, partial = false): SetInput & Partia
     const barcode = cleanText(data.barcode, 32);
     input.barcode = barcode ? canonicalBarcode(barcode) || barcode.replace(/[^\dA-Za-z-]/g, "").slice(0, 32) : "";
   }
-  if (!partial || data.lightKit !== undefined) input.lightKit = cleanLightKit(data.lightKit);
+  if (!partial || data.lightKits !== undefined) input.lightKits = cleanOptionalInt(data.lightKits, 0, 99) ?? 0;
   if (data.isSample === true) input.isSample = true;
 
   if (partial) {

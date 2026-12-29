@@ -1068,3 +1068,65 @@ h1 {
   color: var(--ink);
   font-weight: 700;
 }
+
+.owned-count {
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.break-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.owned-total {
+  margin: 0;
+  font-size: 18px;
+}
+
+.owned-total strong {
+  font-size: 32px;
+  margin-right: 4px;
+}
+
+.break-list {
+  display: grid;
+  gap: 8px;
+}
+
+.break-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+
+.break-row .status {
+  font-weight: 800;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stepper input {
+  width: 64px;
+  text-align: center;
+  padding: 8px 4px;
+}
+
+.stepper .icon-btn {
+  min-width: 44px;
+  font-size: 22px;
+}
+
+.break-list + .btn.full {
+  margin-top: 10px;
+}
