@@ -14,7 +14,7 @@ export function brickOwlLink(setNumber: string): string {
   return `https://www.brickowl.com/search/catalog?query=${encodeURIComponent(number)}&jump=1&cat=3&utm_source=BrickLog`;
 }
 
-async function owl<T>(path: string, params: Record<string, string>): Promise<T | null> {
+async function owl<T>(path: string, params: Record<string, string>, attempt = 0): Promise<T | null> {
   const url = `${BASE}/${path}?${new URLSearchParams(params).toString()}`;
   const response = await fetch(url, {
     headers: { authorization: `Bearer ${process.env.BRICKOWL_API_KEY?.trim() ?? ""}`, "user-agent": USER_AGENT, accept: "application/json" },
@@ -24,7 +24,13 @@ async function owl<T>(path: string, params: Record<string, string>): Promise<T |
     const detail = (await response.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160);
     throw new Error(`Brick Owl said ${response.status} for ${path}${detail ? `: ${detail}` : ""}. Check that the key is correct and allowed to read the catalog.`);
   }
-  if (response.status === 429) throw new Error("Brick Owl rate limit reached. Try again in a minute.");
+  if (response.status === 429) {
+    // Wait out the per-minute limit and try again before giving up.
+    if (attempt >= 2) throw new Error("Brick Owl rate limit reached. Try again in a minute.");
+    const wait = Math.min(Number(response.headers.get("retry-after")) || 20, 40);
+    await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+    return owl<T>(path, params, attempt + 1);
+  }
   if (response.status === 404) return null;
   if (!response.ok) return null;
   return (await response.json()) as T;
