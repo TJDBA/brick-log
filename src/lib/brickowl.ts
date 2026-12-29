@@ -1,0 +1,66 @@
+// Prices from Brick Owl (https://www.brickowl.com). Their terms require a link
+// back wherever their prices are shown. Prices come in GBP; we convert to USD.
+
+const BASE = process.env.BRICKOWL_API_BASE || "https://api.brickowl.com/v1";
+const FX_URL = process.env.BRICKOWL_FX_URL || "https://api.frankfurter.dev/v1/latest?base=GBP&symbols=USD";
+const USER_AGENT = "BrickLog/1.0 (personal collection tracker)";
+
+export function brickOwlConfigured(): boolean {
+  return Boolean(process.env.BRICKOWL_API_KEY?.trim());
+}
+
+export function brickOwlLink(setNumber: string): string {
+  const number = /-\d+$/.test(setNumber) ? setNumber : `${setNumber}-1`;
+  return `https://www.brickowl.com/search/catalog?query=${encodeURIComponent(number)}&jump=1&cat=3&utm_source=BrickLog`;
+}
+
+async function owl<T>(path: string, params: Record<string, string>): Promise<T | null> {
+  const url = `${BASE}/${path}?${new URLSearchParams(params).toString()}`;
+  const response = await fetch(url, {
+    headers: { authorization: `Bearer ${process.env.BRICKOWL_API_KEY?.trim() ?? ""}`, "user-agent": USER_AGENT, accept: "application/json" },
+    cache: "no-store",
+  });
+  if (response.status === 401 || response.status === 403) throw new Error("Brick Owl rejected the API key.");
+  if (response.status === 429) throw new Error("Brick Owl rate limit reached. Try again in a minute.");
+  if (response.status === 404) return null;
+  if (!response.ok) return null;
+  return (await response.json()) as T;
+}
+
+export async function gbpToUsd(): Promise<number> {
+  const response = await fetch(FX_URL, { cache: "no-store" });
+  if (!response.ok) throw new Error("Could not get the pound to dollar exchange rate.");
+  const data = (await response.json()) as { rates?: { USD?: number } };
+  const rate = data.rates?.USD;
+  if (!rate || !Number.isFinite(rate) || rate <= 0) throw new Error("Could not get the pound to dollar exchange rate.");
+  return rate;
+}
+
+async function findBoid(setNumber: string): Promise<string | null> {
+  const id = /-\d+$/.test(setNumber) ? setNumber : `${setNumber}-1`;
+  const data = await owl<{ boids?: string[] }>("catalog/id_lookup", { id, type: "Set", id_type: "set_number" });
+  return data?.boids?.[0] ?? null;
+}
+
+export type SetPrices = { newGbp: number | null; usedGbp: number | null };
+
+function pick(data: Record<string, string>, keys: string[]): number | null {
+  for (const key of keys) {
+    const value = Number(data[key]);
+    if (Number.isFinite(value) && value > 0) return value;
+  }
+  return null;
+}
+
+// Recent sold average first, then the 2-year average, then the current
+// asking average. Sold prices are a better "worth" than asking prices.
+export async function lookupSetPrices(setNumber: string): Promise<SetPrices | "not-found"> {
+  const boid = await findBoid(setNumber);
+  if (!boid) return "not-found";
+  const data = await owl<Record<string, string>>("catalog/price_history", { boid });
+  if (!data) return { newGbp: null, usedGbp: null };
+  return {
+    newGbp: pick(data, ["6months_average_new", "2year_average_new", "current_average_new"]),
+    usedGbp: pick(data, ["6months_average_used", "2year_average_used", "current_average_used"]),
+  };
+}

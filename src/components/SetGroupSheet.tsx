@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "@/lib/client";
 import { formatMoney, type SetGroup } from "@/lib/groups";
 import { STATUS_LABELS, type CollectionSet, type SetStatus } from "@/lib/types";
@@ -67,7 +67,22 @@ function Stepper({
   );
 }
 
-function ValueInput({ value, disabled, onCommit }: { value: number | null; disabled: boolean; onCommit: (next: number | null) => void }) {
+function brickOwlLink(setNumber: string): string {
+  const number = /-\d+$/.test(setNumber) ? setNumber : `${setNumber}-1`;
+  return `https://www.brickowl.com/search/catalog?query=${encodeURIComponent(number)}&jump=1&cat=3&utm_source=BrickLog`;
+}
+
+function ValueInput({
+  value,
+  disabled,
+  onCommit,
+  source,
+}: {
+  value: number | null;
+  disabled: boolean;
+  onCommit: (next: number | null) => void;
+  source?: ReactNode;
+}) {
   const [text, setText] = useState(value === null ? "" : String(value));
   useEffect(() => setText(value === null ? "" : String(value)), [value]);
 
@@ -86,6 +101,7 @@ function ValueInput({ value, disabled, onCommit }: { value: number | null; disab
   }
 
   return (
+    <div className="value-wrap">
     <label className="value-input">
       <span>Value each</span>
       <span className="value-field">
@@ -104,6 +120,8 @@ function ValueInput({ value, disabled, onCommit }: { value: number | null; disab
         />
       </span>
     </label>
+    {source ? <small className="value-source">{source}</small> : null}
+    </div>
   );
 }
 
@@ -204,7 +222,22 @@ export function SetGroupSheet({ group, onClose, onChanged, onOpenRow, onError }:
             Details
           </button>
         </div>
-        <ValueInput value={row.estimatedValue} disabled={busy} onCommit={(next) => setValue(row, next)} />
+        <ValueInput
+          value={row.estimatedValue}
+          disabled={busy}
+          onCommit={(next) => setValue(row, next)}
+          source={
+            row.valueSource === "brickowl" ? (
+              <>
+                Price from{" "}
+                <a href={brickOwlLink(row.setNumber)} target="_blank" rel="noreferrer">
+                  Brick Owl
+                </a>
+                {row.valueUpdated ? ` · ${row.valueUpdated}` : ""}
+              </>
+            ) : null
+          }
+        />
       </div>
     ));
   }

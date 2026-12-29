@@ -1247,3 +1247,29 @@ h1 {
   color: var(--green);
   font-size: 14px;
 }
+
+.value-wrap {
+  display: grid;
+  gap: 2px;
+}
+
+.value-source {
+  padding: 0 10px;
+  color: var(--muted);
+}
+
+.value-source a {
+  color: var(--red-dark);
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.check-row input {
+  width: 22px;
+  height: 22px;
+}

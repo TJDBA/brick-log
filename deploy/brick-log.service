@@ -14,6 +14,8 @@ Environment=PORT=3001
 Environment=HOST=127.0.0.1
 Environment=DATA_DIR=/var/lib/brick-log
 Environment=BASE_PATH=
+# Optional secrets (BRICKOWL_API_KEY), written by deploy/set-brickowl-key.sh.
+EnvironmentFile=-/etc/brick-log.env
 # Node 22.13+ is required (node:sqlite). Installed side by side in /opt/node22
 # so other apps on the Pi keep their own Node.
 ExecStart=/opt/node22/bin/node scripts/start.mjs

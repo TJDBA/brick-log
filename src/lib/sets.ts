@@ -18,6 +18,8 @@ type SetRow = {
   condition: string;
   purchase_price: number | string | null;
   estimated_value: number | string | null;
+  value_source: string;
+  value_updated: string | null;
   purchase_date: string | Date | null;
   location: string;
   notes: string;
@@ -32,7 +34,7 @@ type SetRow = {
 
 const LIST_COLUMNS = `
   id, set_number, name, theme, year, pieces, quantity, status, condition,
-  purchase_price, estimated_value, purchase_date, location, notes, image_url, barcode, light_kits,
+  purchase_price, estimated_value, value_source, value_updated, purchase_date, location, notes, image_url, barcode, light_kits,
   (photo_data is not null) as has_photo, is_sample, created_at, updated_at
 `;
 
@@ -70,6 +72,8 @@ export function mapSet(row: SetRow): CollectionSet {
     condition: row.condition as SetCondition,
     purchasePrice: asNumber(row.purchase_price),
     estimatedValue: asNumber(row.estimated_value),
+    valueSource: (row.value_source || "") as CollectionSet["valueSource"],
+    valueUpdated: row.value_updated,
     purchaseDate: asDate(row.purchase_date),
     location: row.location,
     notes: row.notes,
@@ -110,9 +114,9 @@ export async function createSet(owner: string, input: SetInput): Promise<Collect
   await sql(
     `insert into sets (
       id, owner, set_number, name, theme, year, pieces, quantity, status, condition,
-      purchase_price, purchase_date, location, notes, image_url, barcode, is_sample, light_kits, estimated_value
+      purchase_price, purchase_date, location, notes, image_url, barcode, is_sample, light_kits, estimated_value, value_source
     ) values (
-      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19
+      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20
     )`,
     [
       id,
@@ -134,6 +138,7 @@ export async function createSet(owner: string, input: SetInput): Promise<Collect
       input.isSample === true,
       input.lightKits ?? 0,
       input.estimatedValue ?? null,
+      input.estimatedValue === undefined || input.estimatedValue === null ? "" : (input.valueSource ?? "manual"),
     ],
   );
   const created = await getSet(owner, id);
@@ -162,12 +167,25 @@ export async function updateSet(owner: string, id: string, input: Partial<SetInp
     barcode: input.barcode ?? current.barcode,
     lightKits: input.lightKits ?? current.lightKits,
     estimatedValue: input.estimatedValue === undefined ? current.estimatedValue : input.estimatedValue,
+    valueSource:
+      input.estimatedValue === undefined
+        ? current.valueSource
+        : input.estimatedValue === null
+          ? ""
+          : (input.valueSource ?? "manual"),
+    valueUpdated:
+      input.estimatedValue === undefined || input.estimatedValue === current.estimatedValue
+        ? current.valueUpdated
+        : input.estimatedValue === null
+          ? null
+          : new Date().toISOString().slice(0, 10),
   };
   await sql(
     `update sets set
       set_number = $3, name = $4, theme = $5, year = $6, pieces = $7, quantity = $8,
       status = $9, condition = $10, purchase_price = $11, purchase_date = $12,
-      location = $13, notes = $14, image_url = $15, barcode = $16, light_kits = $17, estimated_value = $18, updated_at = datetime('now')
+      location = $13, notes = $14, image_url = $15, barcode = $16, light_kits = $17, estimated_value = $18, value_source = $19, value_updated = $20,
+      updated_at = datetime('now')
     where owner = $1 and id = $2`,
     [
       owner,
@@ -188,6 +206,8 @@ export async function updateSet(owner: string, id: string, input: Partial<SetInp
       next.barcode,
       next.lightKits,
       next.estimatedValue,
+      next.valueSource,
+      next.valueUpdated,
     ],
   );
   const saved = await getSet(owner, id);
@@ -408,6 +428,7 @@ export async function duplicateSet(owner: string, id: string): Promise<Collectio
     barcode: current.barcode,
     lightKits: current.lightKits,
     estimatedValue: current.estimatedValue,
+    valueSource: current.valueSource === "brickowl" ? "brickowl" : undefined,
   });
   const photo = await readPhoto(owner, id);
   if (photo) await savePhoto(owner, copy.id, photo.mime, photo.bytes);

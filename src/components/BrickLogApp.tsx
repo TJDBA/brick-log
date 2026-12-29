@@ -121,6 +121,9 @@ export function BrickLogApp() {
   const [litOnly, setLitOnly] = useState(false);
   const [fillBusy, setFillBusy] = useState(false);
   const [fillMessage, setFillMessage] = useState("");
+  const [valuesBusy, setValuesBusy] = useState(false);
+  const [valuesMessage, setValuesMessage] = useState("");
+  const [refreshValues, setRefreshValues] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -332,6 +335,28 @@ export function BrickLogApp() {
     const status: SetStatus = set.status === "built" ? "unbuilt" : "built";
     await api(`/api/sets/${set.id}`, { method: "PATCH", body: JSON.stringify({ status }) });
     await refresh();
+  }
+
+  async function fillValues() {
+    setValuesBusy(true);
+    setValuesMessage("");
+    setError("");
+    try {
+      const data = await api<{ checked: number; updated: number; skippedManual: number; notFound: string[]; noPrice: string[] }>(
+        "/api/sets/fill-values",
+        { method: "POST", body: JSON.stringify({ refresh: refreshValues }) },
+      );
+      await refresh();
+      const parts = [`Looked at ${data.checked} sets, set ${data.updated} values.`];
+      if (data.skippedManual) parts.push(`Left ${data.skippedManual} typed values alone.`);
+      if (data.noPrice.length) parts.push(`No recent price: ${data.noPrice.map((n) => `#${n}`).join(", ")}.`);
+      if (data.notFound.length) parts.push(`Not on Brick Owl: ${data.notFound.map((n) => `#${n}`).join(", ")}.`);
+      setValuesMessage(parts.join(" "));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not look up values");
+    } finally {
+      setValuesBusy(false);
+    }
   }
 
   async function fillMissing() {
@@ -749,6 +774,21 @@ export function BrickLogApp() {
             Fills in empty theme, year, pieces, picture and minifigures from the online catalog. It never changes anything you typed.
           </p>
           {fillMessage ? <p role="status">{fillMessage}</p> : null}
+          <button type="button" className="btn primary" onClick={() => void fillValues()} disabled={valuesBusy}>
+            {valuesBusy ? "Looking up values…" : "Look up values"}
+          </button>
+          <label className="check-row">
+            <input type="checkbox" checked={refreshValues} onChange={(event) => setRefreshValues(event.target.checked)} />
+            <span>Also refresh values that came from Brick Owl</span>
+          </label>
+          <p className="muted">
+            Unbuilt sets get the recent new price, Built sets the used price, converted to dollars. Values you typed are never changed. Prices from{" "}
+            <a href="https://www.brickowl.com/?utm_source=BrickLog" target="_blank" rel="noreferrer">
+              Brick Owl
+            </a>
+            .
+          </p>
+          {valuesMessage ? <p role="status">{valuesMessage}</p> : null}
           <a className="btn secondary" href="./api/export?format=csv">
             Export CSV
           </a>

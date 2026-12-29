@@ -27,6 +27,9 @@ export type CollectionSet = {
   purchasePrice: number | null;
   /** Estimated value of one copy. */
   estimatedValue: number | null;
+  /** "manual" values are never overwritten by a price lookup. */
+  valueSource: "" | "manual" | "brickowl";
+  valueUpdated: string | null;
   purchaseDate: string | null;
   location: string;
   notes: string;
@@ -64,6 +67,7 @@ export type SetInput = {
   condition?: SetCondition;
   purchasePrice?: number | null;
   estimatedValue?: number | null;
+  valueSource?: "manual" | "brickowl";
   purchaseDate?: string | null;
   location?: string;
   notes?: string;
