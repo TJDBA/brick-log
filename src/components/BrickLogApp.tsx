@@ -71,6 +71,8 @@ const EMPTY_FIG: FigDraft = {
   imageUrl: "",
 };
 
+const NO_THEME = "No theme";
+
 function themeValue(theme: string) {
   if (!theme) return { theme: "", customTheme: "" };
   if (PRESET_THEMES.includes(theme as (typeof PRESET_THEMES)[number])) return { theme, customTheme: "" };
@@ -117,6 +119,7 @@ export function BrickLogApp() {
   const [tab, setTab] = useState<Tab>("sets");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "built" | "unbuilt" | "wishlist">("all");
+  const [themeFilter, setThemeFilter] = useState("all");
   const [litOnly, setLitOnly] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -199,6 +202,7 @@ export function BrickLogApp() {
     const needle = query.trim().toLowerCase();
     return sets
       .filter((set) => (statusFilter === "all" ? true : set.status === statusFilter))
+      .filter((set) => (themeFilter === "all" ? true : (set.theme || NO_THEME) === themeFilter))
       .filter((set) => (litOnly ? set.lightKit !== "none" : true))
       .filter((set) => {
         if (!needle) return true;
@@ -208,7 +212,26 @@ export function BrickLogApp() {
           .includes(needle);
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [sets, query, statusFilter, litOnly]);
+  }, [sets, query, statusFilter, themeFilter, litOnly]);
+
+  // Themes that exist in the collection, with how many sets each has.
+  const themeOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const set of sets) {
+      const theme = set.theme || NO_THEME;
+      counts.set(theme, (counts.get(theme) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort(([a], [b]) => {
+      if (a === NO_THEME) return 1;
+      if (b === NO_THEME) return -1;
+      return a.localeCompare(b);
+    });
+  }, [sets]);
+
+  // If the last set of a theme is edited or removed, drop the stale filter.
+  useEffect(() => {
+    if (themeFilter !== "all" && !themeOptions.some(([theme]) => theme === themeFilter)) setThemeFilter("all");
+  }, [themeFilter, themeOptions]);
 
   const visibleFigs = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -521,16 +544,32 @@ export function BrickLogApp() {
       {tab === "sets" ? (
         <main className="page">
           <div className="chip-row">
-            {(["all", "built", "unbuilt", "wishlist"] as const).map((status) => (
-              <button
-                key={status}
-                type="button"
-                className={`chip ${statusFilter === status ? "on" : ""} ${status === "wishlist" ? "subtle" : ""}`}
-                onClick={() => setStatusFilter(status)}
-              >
-                {status === "all" ? "All" : STATUS_LABELS[status]}
-              </button>
-            ))}
+            <select
+              className="filter-select"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}
+              aria-label="Filter by status"
+            >
+              <option value="all">All statuses</option>
+              {(["built", "unbuilt", "wishlist"] as const).map((status) => (
+                <option key={status} value={status}>
+                  {STATUS_LABELS[status]}
+                </option>
+              ))}
+            </select>
+            <select
+              className="filter-select"
+              value={themeFilter}
+              onChange={(event) => setThemeFilter(event.target.value)}
+              aria-label="Filter by theme"
+            >
+              <option value="all">All themes</option>
+              {themeOptions.map(([theme, count]) => (
+                <option key={theme} value={theme}>
+                  {theme} ({count})
+                </option>
+              ))}
+            </select>
             <button type="button" className={`chip ${litOnly ? "on" : ""}`} onClick={() => setLitOnly(!litOnly)} aria-pressed={litOnly}>
               💡 Light kits
             </button>

@@ -1056,3 +1056,15 @@ h1 {
   grid-column: 1 / -1;
   min-height: 48px;
 }
+
+.filter-select {
+  flex: none;
+  min-height: 44px;
+  max-width: 48vw;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 700;
+}
