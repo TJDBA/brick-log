@@ -22,7 +22,7 @@ export async function GET(request: Request) {
 
   if (looksLikeRetailBarcode(query)) {
     barcode = query;
-    const product = await resolveBarcode(query);
+    const product = await resolveBarcode(query, owner);
     setNumber = product.setNumber;
     lookup = product.lookup;
     barcode = product.barcode || query;

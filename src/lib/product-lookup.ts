@@ -1,4 +1,5 @@
 import { barcodeVariants, canonicalBarcode, digitsOnly } from "./barcode";
+import { findSavedBarcode } from "./barcodes";
 import { lookupSet } from "./catalog";
 import { extractSetNumber, normalizeSetNumber } from "./scan-parse";
 import type { LookupResult } from "./types";
@@ -64,7 +65,11 @@ async function lookupUpcItemDbPage(barcode: string): Promise<ProductHit | null> 
   return null;
 }
 
-export async function resolveBarcode(raw: string): Promise<{
+export async function resolveBarcode(
+  raw: string,
+  owner = "household",
+  options: { skipOnline?: boolean } = {},
+): Promise<{
   barcode: string;
   productTitle: string;
   setNumber: string;
@@ -76,9 +81,11 @@ export async function resolveBarcode(raw: string): Promise<{
     return { barcode: "", productTitle: "", setNumber: "", lookup: null, message: "That barcode could not be read." };
   }
 
+  // 1. A barcode already saved on one of your sets needs no online lookup.
+  const saved = await findSavedBarcode(owner, barcode).catch(() => null);
   const cached = hits().get(barcode);
-  let hit = cached ?? null;
-  if (!cached) {
+  let hit: ProductHit | null = saved ? { title: saved.title, setNumber: saved.setNumber } : (cached ?? null);
+  if (!saved && !cached && !options.skipOnline) {
     for (const variant of barcodeVariants(barcode)) {
       try {
         hit = (await lookupUpcItemDb(variant)) ?? (await lookupUpcItemDbPage(variant));

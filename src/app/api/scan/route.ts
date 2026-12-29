@@ -48,7 +48,7 @@ export async function POST(request: Request) {
     };
 
     if (parsed.kind === "barcode") {
-      const product = await resolveBarcode(parsed.barcode);
+      const product = await resolveBarcode(parsed.barcode, owner, { skipOnline: Boolean(confirmedSet) });
       resolution.barcode = product.barcode || parsed.barcode;
       resolution.productTitle = product.productTitle;
       resolution.setNumber = product.setNumber || confirmedSet;

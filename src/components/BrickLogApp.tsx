@@ -121,6 +121,8 @@ export function BrickLogApp() {
   const [statusFilter, setStatusFilter] = useState<"all" | "built" | "unbuilt" | "wishlist">("all");
   const [themeFilter, setThemeFilter] = useState("all");
   const [litOnly, setLitOnly] = useState(false);
+  const [fillBusy, setFillBusy] = useState(false);
+  const [fillMessage, setFillMessage] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -312,6 +314,26 @@ export function BrickLogApp() {
     const status: SetStatus = set.status === "built" ? "unbuilt" : "built";
     await api(`/api/sets/${set.id}`, { method: "PATCH", body: JSON.stringify({ status }) });
     await refresh();
+  }
+
+  async function fillMissing() {
+    setFillBusy(true);
+    setFillMessage("");
+    setError("");
+    try {
+      const data = await api<{ checked: number; updated: number; notFound: string[]; failed: string[] }>("/api/sets/fill-missing", {
+        method: "POST",
+      });
+      await refresh();
+      const parts = [`Checked ${data.checked} sets, updated ${data.updated}.`];
+      if (data.notFound.length) parts.push(`Not in the catalog: ${data.notFound.map((n) => `#${n}`).join(", ")}.`);
+      if (data.failed.length) parts.push(`Could not look up: ${data.failed.map((n) => `#${n}`).join(", ")}.`);
+      setFillMessage(parts.join(" "));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not look up missing details");
+    } finally {
+      setFillBusy(false);
+    }
   }
 
   async function setLightKit(set: CollectionSet, lightKit: LightKit) {
@@ -674,6 +696,13 @@ export function BrickLogApp() {
       {tab === "tools" ? (
         <main className="page tools">
           <p className="muted">This collection is shared. Anyone with the link can view and edit it from their phone.</p>
+          <button type="button" className="btn primary" onClick={() => void fillMissing()} disabled={fillBusy}>
+            {fillBusy ? "Looking up…" : "Look up missing details"}
+          </button>
+          <p className="muted">
+            Fills in empty theme, year, pieces, picture and minifigures from the online catalog. It never changes anything you typed.
+          </p>
+          {fillMessage ? <p role="status">{fillMessage}</p> : null}
           <a className="btn secondary" href="./api/export?format=csv">
             Export CSV
           </a>

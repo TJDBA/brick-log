@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "./db";
 import { barcodeVariants } from "./barcode";
+import { rememberBarcode } from "./barcodes";
 import type { CollectionSet, LightKit, SetCondition, SetInput, SetStatus } from "./types";
 
 const MAX_SETS = 3000;
@@ -134,6 +135,7 @@ export async function createSet(owner: string, input: SetInput): Promise<Collect
   );
   const created = await getSet(owner, id);
   if (!created) throw new Error("Could not save set");
+  await rememberBarcode(owner, created.barcode, created.setNumber, created.name);
   return created;
 }
 
@@ -183,7 +185,9 @@ export async function updateSet(owner: string, id: string, input: Partial<SetInp
       next.lightKit,
     ],
   );
-  return getSet(owner, id);
+  const saved = await getSet(owner, id);
+  if (saved) await rememberBarcode(owner, saved.barcode, saved.setNumber, saved.name);
+  return saved;
 }
 
 export async function deleteSet(owner: string, id: string): Promise<boolean> {
