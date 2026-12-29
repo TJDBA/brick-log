@@ -23,9 +23,21 @@ type MinifigCatalog = {
   bySet: Map<string, Array<{ figNumber: string; name: string; quantity: number; imageUrl: string }>>;
 };
 
+type FigIndexEntry = {
+  fig: MinifigLookupResult;
+  nameLower: string;
+  /** Lower-cased name + fig id + the sets the figure comes in. */
+  haystack: string;
+  setHint: string;
+  series: string;
+};
+
+export type MinifigSearchResult = MinifigLookupResult & { setHint: string; series: string };
+
 const cache = globalThis as unknown as {
   legoCatalog?: Promise<Catalog>;
   legoMinifigs?: Promise<MinifigCatalog>;
+  legoFigIndex?: Promise<FigIndexEntry[]>;
 };
 
 const THEME_ALIASES: Record<string, string> = {
@@ -224,4 +236,99 @@ export async function lookupSet(rawSetNumber: string): Promise<LookupResult | nu
     result.minifigs = [];
   }
   return result;
+}
+
+async function setCatalog(): Promise<Catalog> {
+  cache.legoCatalog ??= loadCatalog().catch((error: unknown) => {
+    cache.legoCatalog = undefined;
+    throw error;
+  });
+  return cache.legoCatalog;
+}
+
+async function figIndex(): Promise<FigIndexEntry[]> {
+  cache.legoFigIndex ??= (async () => {
+    const [figCatalog, sets] = await Promise.all([minifigCatalog(), setCatalog()]);
+    // Which sets does each figure come in? Their names carry the series
+    // ("Collectible Minifigures Series 25") that figure names often lack.
+    // Collectible Minifigures sit in a sub-theme such as "Series 8 Minifigures",
+    // so the theme names are searched too.
+    const setNames = new Map<string, string[]>();
+    const themeNames = new Map<string, string[]>();
+    function themeChain(themeId: string): string[] {
+      const names: string[] = [];
+      const seen = new Set<string>();
+      let current = themeId;
+      while (current && !seen.has(current)) {
+        seen.add(current);
+        const theme = sets.themes.get(current);
+        if (!theme) break;
+        names.push(theme.name);
+        current = theme.parentId;
+      }
+      return names;
+    }
+    for (const [setNum, list] of figCatalog.bySet) {
+      const set = sets.sets.get(setNum);
+      const label = set ? `${set.name}` : setNum;
+      const chain = set ? themeChain(set.themeId) : [];
+      for (const item of list) {
+        const key = item.figNumber.toLowerCase();
+        const names = setNames.get(key) ?? [];
+        if (names.length < 4 && !names.includes(label)) names.push(label);
+        setNames.set(key, names);
+        const themes = themeNames.get(key) ?? [];
+        for (const name of chain) if (themes.length < 8 && !themes.includes(name)) themes.push(name);
+        themeNames.set(key, themes);
+      }
+    }
+    const index: FigIndexEntry[] = [];
+    for (const [key, fig] of figCatalog.figs) {
+      const names = setNames.get(key) ?? [];
+      const themes = themeNames.get(key) ?? [];
+      const series = [...themes, ...names].map((name) => name.match(/series\s*\d+/i)?.[0]).find(Boolean) ?? "";
+      index.push({
+        fig,
+        nameLower: fig.name.toLowerCase(),
+        haystack: `${fig.name} ${fig.figNumber} ${names.join(" ")} ${themes.join(" ")}`.toLowerCase(),
+        setHint: names[0] ?? "",
+        series: series ? series.replace(/series\s*/i, "Series ") : "",
+      });
+    }
+    return index;
+  })().catch((error: unknown) => {
+    cache.legoFigIndex = undefined;
+    throw error;
+  });
+  return cache.legoFigIndex;
+}
+
+// Find minifigures by words from the name, the series, or the sets they
+// come in. Every word must match somewhere; names that match rank first.
+export async function searchMinifigs(rawQuery: string, limit = 30): Promise<MinifigSearchResult[]> {
+  const words = rawQuery
+    .toLowerCase()
+    .split(/[^a-z0-9-]+/)
+    .filter(Boolean)
+    .slice(0, 8);
+  if (words.length === 0) return [];
+  const index = await figIndex();
+  // A word must start a word in the text ("pir" finds Pirate); a number must
+  // be a whole word, so "8" finds Series 8 but not Series 80 or fig-008807.
+  const matchers = words.map((word) => {
+    const escaped = word.replace(/[^a-z0-9-]/g, "");
+    return new RegExp(`(^|[^a-z0-9])${escaped}${/^\d+$/.test(escaped) ? "([^a-z0-9]|$)" : ""}`);
+  });
+  const scored: Array<{ entry: FigIndexEntry; score: number }> = [];
+  for (const entry of index) {
+    if (!matchers.every((matcher) => matcher.test(entry.haystack))) continue;
+    let score = 0;
+    if (words.every((word) => entry.nameLower.includes(word))) score += 10;
+    if (entry.nameLower.startsWith(words[0]!)) score += 4;
+    if (entry.nameLower === words.join(" ")) score += 6;
+    score -= Math.min(entry.nameLower.length, 80) / 40;
+    scored.push({ entry, score });
+  }
+  scored.sort((a, b) => b.score - a.score || a.entry.fig.name.localeCompare(b.entry.fig.name));
+  return scored.slice(0, limit).map(({ entry }) => ({ ...entry.fig, setHint: entry.setHint, series: entry.series }));
 }

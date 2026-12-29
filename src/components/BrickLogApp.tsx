@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BulkScan, BulkToggle } from "@/components/BulkScan";
+import { FigSearch } from "@/components/FigSearch";
 import { SetGroupSheet } from "@/components/SetGroupSheet";
+import { buildFigEntries, ORIGIN_LABELS, type FigOrigin } from "@/lib/figs";
 import { groupKey, groupSets } from "@/lib/groups";
 import { Scanner } from "@/components/Scanner";
 import { ShoppingMode } from "@/components/ShoppingMode";
@@ -115,6 +117,7 @@ export function BrickLogApp() {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "built" | "unbuilt" | "wishlist">("all");
   const [themeFilter, setThemeFilter] = useState("all");
+  const [figFilter, setFigFilter] = useState<"all" | FigOrigin>("all");
   const [litOnly, setLitOnly] = useState(false);
   const [fillBusy, setFillBusy] = useState(false);
   const [fillMessage, setFillMessage] = useState("");
@@ -135,7 +138,6 @@ export function BrickLogApp() {
   const [scanResult, setScanResult] = useState<ScanResolution | null>(null);
   const [ownership, setOwnership] = useState<OwnershipSummary | null>(null);
   const [confirmSetNumber, setConfirmSetNumber] = useState("");
-  const [newFigName, setNewFigName] = useState("");
   const [csvText, setCsvText] = useState("");
   const [csvMapping, setCsvMapping] = useState<Record<string, ImportField | "">>({});
   const [csvHeaders, setCsvHeaders] = useState<string[]>([]);
@@ -246,11 +248,13 @@ export function BrickLogApp() {
 
   const visibleFigs = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return figs.filter((fig) => {
-      if (!needle) return true;
-      return [fig.name, fig.series, fig.figNumber].join(" ").toLowerCase().includes(needle);
-    });
-  }, [figs, query]);
+    return buildFigEntries(sets, figs)
+      .filter((fig) => (figFilter === "all" ? true : fig.origin === figFilter))
+      .filter((fig) => {
+        if (!needle) return true;
+        return [fig.name, fig.series, fig.figNumber, fig.setName ?? "", fig.setNumber ?? ""].join(" ").toLowerCase().includes(needle);
+      });
+  }, [sets, figs, query, figFilter]);
 
   const stats = useMemo(() => {
     const built = sets.filter((set) => set.status === "built").reduce((sum, set) => sum + set.quantity, 0);
@@ -665,24 +669,41 @@ export function BrickLogApp() {
           >
             + Add Minifigure
           </button>
-          {visibleFigs.length === 0 ? <p className="muted">No loose minifigures yet. Add CMF or spare figures here.</p> : null}
+          <select
+            className="filter-select"
+            value={figFilter}
+            onChange={(event) => setFigFilter(event.target.value as typeof figFilter)}
+            aria-label="Filter minifigures"
+          >
+            <option value="all">All minifigures</option>
+            <option value="owned-set">From owned sets</option>
+            <option value="loose">Not from a set</option>
+            <option value="wishlist-set">From wishlist sets</option>
+          </select>
+          {visibleFigs.length === 0 ? (
+            <p className="muted">{loading ? "Loading…" : "No minifigures to show. Add sets, or add loose figures with the button above."}</p>
+          ) : null}
           <section className="list">
             {visibleFigs.map((fig) => (
               <button
-                key={fig.id}
+                key={fig.key}
                 type="button"
                 className="set-card"
                 onClick={() => {
-                  setFigDraft({
-                    figNumber: fig.figNumber,
-                    name: fig.name,
-                    series: fig.series,
-                    quantity: String(fig.quantity),
-                    status: fig.status,
-                    imageUrl: fig.imageUrl,
-                  });
-                  setEditingFigId(fig.id);
-                  setFigForm(true);
+                  if (fig.loose) {
+                    setFigDraft({
+                      figNumber: fig.loose.figNumber,
+                      name: fig.loose.name,
+                      series: fig.loose.series,
+                      quantity: String(fig.loose.quantity),
+                      status: fig.loose.status,
+                      imageUrl: fig.loose.imageUrl,
+                    });
+                    setEditingFigId(fig.loose.id);
+                    setFigForm(true);
+                  } else if (fig.setKey) {
+                    setSelectedKey(fig.setKey);
+                  }
                 }}
               >
                 <div className="thumb">{fig.imageUrl ? <img src={fig.imageUrl} alt="" /> : <span>Fig</span>}</div>
@@ -693,7 +714,17 @@ export function BrickLogApp() {
                     {fig.series ? ` · ${fig.series}` : ""}
                     {fig.quantity > 1 ? ` · ×${fig.quantity}` : ""}
                   </span>
-                  <em className={`status ${fig.status === "built" ? "built" : "unbuilt"}`}>{FIG_STATUS_LABELS[fig.status]}</em>
+                  <span>
+                    <em className={`origin-tag ${fig.origin}`}>{ORIGIN_LABELS[fig.origin]}</em>
+                  </span>
+                  {fig.setNumber ? (
+                    <span>
+                      #{fig.setNumber} {fig.setName}
+                      {fig.detail ? ` · ${fig.detail}` : ""}
+                    </span>
+                  ) : fig.loose ? (
+                    <em className={`status ${fig.loose.status === "built" ? "built" : "unbuilt"}`}>{FIG_STATUS_LABELS[fig.loose.status]}</em>
+                  ) : null}
                 </div>
               </button>
             ))}
@@ -940,26 +971,22 @@ export function BrickLogApp() {
                 </span>
               ))}
             </div>
-            <div className="inline">
-              <input value={newFigName} onChange={(event) => setNewFigName(event.target.value)} placeholder="Add minifigure name or ID" />
-              <button
-                type="button"
-                className="btn secondary"
-                onClick={() =>
-                  void api(`/api/sets/${selected.id}/minifigs`, {
-                    method: "POST",
-                    body: JSON.stringify(
-                      /^fig-|^col/i.test(newFigName.trim()) ? { figNumber: newFigName.trim(), name: newFigName.trim() } : { name: newFigName.trim() },
-                    ),
-                  }).then(async () => {
-                    setNewFigName("");
-                    await refresh();
-                  })
-                }
-              >
-                Add
-              </button>
-            </div>
+            <FigSearch
+              label="Add a minifigure: search by name, series or set"
+              onPick={(hit) =>
+                void api(`/api/sets/${selected.id}/minifigs`, {
+                  method: "POST",
+                  body: JSON.stringify({ figNumber: hit.figNumber, name: hit.name }),
+                })
+                  .then(refresh)
+                  .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not add that minifigure"))
+              }
+              onManual={(name) =>
+                void api(`/api/sets/${selected.id}/minifigs`, { method: "POST", body: JSON.stringify({ name }) })
+                  .then(refresh)
+                  .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not add that minifigure"))
+              }
+            />
             <div className="sheet-actions">
               <button
                 type="button"
@@ -1001,6 +1028,20 @@ export function BrickLogApp() {
                 Close
               </button>
             </div>
+            {!editingFigId ? (
+              <FigSearch
+                onPick={(hit) =>
+                  setFigDraft((current) => ({
+                    ...current,
+                    figNumber: hit.figNumber,
+                    name: hit.name,
+                    imageUrl: hit.imageUrl,
+                    series: current.series || hit.series,
+                  }))
+                }
+              />
+            ) : null}
+            {figDraft.imageUrl ? <img className="hero" src={figDraft.imageUrl} alt="" /> : null}
             <div className="form-grid">
               <label>
                 Figure ID
