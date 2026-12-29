@@ -16,6 +16,8 @@ export type SetGroup = {
   /** Built + Unbuilt copies. Wishlist and sold entries are not owned. */
   owned: number;
   lightKits: number;
+  /** Sum over owned copies of quantity x estimated value; null if no value is set. */
+  value: number | null;
   /** The row that new details and light kits are written to. */
   primary: CollectionSet;
   createdAt: string;
@@ -27,6 +29,21 @@ export function groupKey(setNumber: string): string {
 }
 
 const ORDER: Record<string, number> = { built: 0, unbuilt: 1, wishlist: 2, sold: 3 };
+
+function ownedValue(rows: CollectionSet[]): number | null {
+  let total = 0;
+  let any = false;
+  for (const row of rows) {
+    if ((row.status !== "built" && row.status !== "unbuilt") || row.estimatedValue === null) continue;
+    total += row.estimatedValue * row.quantity;
+    any = true;
+  }
+  return any ? Math.round(total * 100) / 100 : null;
+}
+
+export function formatMoney(value: number): string {
+  return value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: value % 1 === 0 ? 0 : 2 });
+}
 
 export function groupSets(sets: CollectionSet[]): SetGroup[] {
   const byKey = new Map<string, CollectionSet[]>();
@@ -59,6 +76,7 @@ export function groupSets(sets: CollectionSet[]): SetGroup[] {
       sold: sum("sold"),
       owned: built + unbuilt,
       lightKits: rows.reduce((total, row) => total + row.lightKits, 0),
+      value: ownedValue(rows),
       primary,
       createdAt: rows.reduce((latest, row) => (row.createdAt > latest ? row.createdAt : latest), ""),
     });

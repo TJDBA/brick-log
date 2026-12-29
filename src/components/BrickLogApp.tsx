@@ -5,7 +5,7 @@ import { BulkScan, BulkToggle } from "@/components/BulkScan";
 import { FigSearch } from "@/components/FigSearch";
 import { SetGroupSheet } from "@/components/SetGroupSheet";
 import { buildFigEntries, ORIGIN_LABELS, type FigOrigin } from "@/lib/figs";
-import { groupKey, groupSets } from "@/lib/groups";
+import { formatMoney, groupKey, groupSets } from "@/lib/groups";
 import { Scanner } from "@/components/Scanner";
 import { ShoppingMode } from "@/components/ShoppingMode";
 import { api } from "@/lib/client";
@@ -256,6 +256,11 @@ export function BrickLogApp() {
       });
   }, [sets, figs, query, figFilter]);
 
+  const totalValue = useMemo(
+    () => groupSets(sets).reduce((total, group) => total + (group.value ?? 0), 0),
+    [sets],
+  );
+
   const stats = useMemo(() => {
     const built = sets.filter((set) => set.status === "built").reduce((sum, set) => sum + set.quantity, 0);
     const unbuilt = sets.filter((set) => set.status === "unbuilt").reduce((sum, set) => sum + set.quantity, 0);
@@ -500,6 +505,7 @@ export function BrickLogApp() {
         <div className="topbar-actions">
           <p className="statline">
             {stats.built} Built · {stats.unbuilt} Unbuilt
+            {totalValue > 0 ? ` · ≈ ${formatMoney(totalValue)}` : ""}
           </p>
           <button type="button" className="shop-launch" onClick={() => setShopOpen(true)}>
             Shop
@@ -648,6 +654,7 @@ export function BrickLogApp() {
                       {group.unbuilt > 0 ? <em className="status unbuilt">{group.unbuilt} Unbuilt</em> : null}
                     </span>
                   ) : null}
+                  {group.value !== null ? <em className="value-tag">≈ {formatMoney(group.value)}</em> : null}
                   {group.lightKits > 0 ? <em className="light-kit">💡 ×{group.lightKits}</em> : null}
                 </div>
               </button>

@@ -22,7 +22,7 @@ export async function GET(request: Request) {
   }
 
   const csv = toCsv([
-    ["set_number", "name", "theme", "status", "quantity", "minifigures", "barcode", "light_kits"],
+    ["set_number", "name", "theme", "status", "quantity", "minifigures", "barcode", "light_kits", "estimated_value"],
     ...sets.map((set) => [
       set.setNumber,
       set.name,
@@ -32,6 +32,7 @@ export async function GET(request: Request) {
       set.minifigs.map((fig) => fig.name).join("; "),
       set.barcode,
       set.lightKits,
+      set.estimatedValue ?? "",
     ]),
   ]);
 

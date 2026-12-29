@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
-import type { SetGroup } from "@/lib/groups";
+import { formatMoney, type SetGroup } from "@/lib/groups";
 import { STATUS_LABELS, type CollectionSet, type SetStatus } from "@/lib/types";
 
 type SetGroupSheetProps = {
@@ -64,6 +64,46 @@ function Stepper({
         +
       </button>
     </div>
+  );
+}
+
+function ValueInput({ value, disabled, onCommit }: { value: number | null; disabled: boolean; onCommit: (next: number | null) => void }) {
+  const [text, setText] = useState(value === null ? "" : String(value));
+  useEffect(() => setText(value === null ? "" : String(value)), [value]);
+
+  function commit() {
+    const trimmed = text.trim().replace(/^\$/, "").replace(/,/g, "");
+    if (trimmed === "") {
+      if (value !== null) onCommit(null);
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setText(value === null ? "" : String(value));
+      return;
+    }
+    if (parsed !== value) onCommit(Math.round(parsed * 100) / 100);
+  }
+
+  return (
+    <label className="value-input">
+      <span>Value each</span>
+      <span className="value-field">
+        <span aria-hidden="true">$</span>
+        <input
+          value={text}
+          inputMode="decimal"
+          placeholder="Not set"
+          aria-label="Estimated value of one copy in dollars"
+          disabled={disabled}
+          onChange={(event) => setText(event.target.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+        />
+      </span>
+    </label>
   );
 }
 
@@ -134,6 +174,12 @@ export function SetGroupSheet({ group, onClose, onChanged, onOpenRow, onError }:
     });
   }
 
+  function setValue(row: CollectionSet, next: number | null) {
+    void run(async () => {
+      await api(`/api/sets/${row.id}`, { method: "PATCH", body: JSON.stringify({ estimatedValue: next }) });
+    });
+  }
+
   const unbuiltRow = group.rows.find((row) => row.status === "unbuilt");
 
   function statusLines(status: "built" | "unbuilt") {
@@ -147,15 +193,18 @@ export function SetGroupSheet({ group, onClose, onChanged, onOpenRow, onError }:
       );
     }
     return rows.map((row) => (
-      <div key={row.id} className="break-row">
-        <span className={`status ${status}`}>
-          {STATUS_LABELS[status]}
-          {row.name !== group.name ? <small> · {row.name}</small> : null}
-        </span>
-        <Stepper label={STATUS_LABELS[status]} value={row.quantity} max={MAX_QTY} disabled={busy} onCommit={(next) => setRowQty(row, next)} />
-        <button type="button" className="btn ghost" onClick={() => onOpenRow(row.id)}>
-          Details
-        </button>
+      <div key={row.id} className="break-block">
+        <div className="break-row">
+          <span className={`status ${status}`}>
+            {STATUS_LABELS[status]}
+            {row.name !== group.name ? <small> · {row.name}</small> : null}
+          </span>
+          <Stepper label={STATUS_LABELS[status]} value={row.quantity} max={MAX_QTY} disabled={busy} onCommit={(next) => setRowQty(row, next)} />
+          <button type="button" className="btn ghost" onClick={() => onOpenRow(row.id)}>
+            Details
+          </button>
+        </div>
+        <ValueInput value={row.estimatedValue} disabled={busy} onCommit={(next) => setValue(row, next)} />
       </div>
     ));
   }
@@ -185,6 +234,15 @@ export function SetGroupSheet({ group, onClose, onChanged, onOpenRow, onError }:
           {statusLines("built")}
           {statusLines("unbuilt")}
         </div>
+        <p className="muted value-total">
+          {group.value !== null ? (
+            <>
+              Estimated value: <strong>{formatMoney(group.value)}</strong>
+            </>
+          ) : (
+            "Add a value each to see the total."
+          )}
+        </p>
         {unbuiltRow ? (
           <button
             type="button"

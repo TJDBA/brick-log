@@ -1212,3 +1212,38 @@ h1 {
   object-fit: contain;
   background: #fff;
 }
+
+.break-block {
+  display: grid;
+  gap: 6px;
+}
+
+.value-input {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.value-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.value-field input {
+  width: 110px;
+  padding: 8px 10px;
+}
+
+.value-total {
+  margin: 8px 0;
+}
+
+.value-tag {
+  color: var(--green);
+  font-size: 14px;
+}

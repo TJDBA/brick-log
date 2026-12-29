@@ -25,6 +25,8 @@ export type CollectionSet = {
   status: SetStatus;
   condition: SetCondition;
   purchasePrice: number | null;
+  /** Estimated value of one copy. */
+  estimatedValue: number | null;
   purchaseDate: string | null;
   location: string;
   notes: string;
@@ -61,6 +63,7 @@ export type SetInput = {
   status?: SetStatus;
   condition?: SetCondition;
   purchasePrice?: number | null;
+  estimatedValue?: number | null;
   purchaseDate?: string | null;
   location?: string;
   notes?: string;
