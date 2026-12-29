@@ -77,11 +77,13 @@ function ValueInput({
   disabled,
   onCommit,
   source,
+  label = "Value each",
 }: {
   value: number | null;
   disabled: boolean;
   onCommit: (next: number | null) => void;
   source?: ReactNode;
+  label?: string;
 }) {
   const [text, setText] = useState(value === null ? "" : String(value));
   useEffect(() => setText(value === null ? "" : String(value)), [value]);
@@ -103,14 +105,14 @@ function ValueInput({
   return (
     <div className="value-wrap">
     <label className="value-input">
-      <span>Value each</span>
+      <span>{label}</span>
       <span className="value-field">
         <span aria-hidden="true">$</span>
         <input
           value={text}
           inputMode="decimal"
           placeholder="Not set"
-          aria-label="Estimated value of one copy in dollars"
+          aria-label={`${label} in dollars`}
           disabled={disabled}
           onChange={(event) => setText(event.target.value)}
           onBlur={commit}
@@ -198,6 +200,16 @@ export function SetGroupSheet({ group, onClose, onChanged, onOpenRow, onError }:
     });
   }
 
+  // Retail price belongs to the set, so it is written to every row of it.
+  function setRetail(next: number | null) {
+    void run(async () => {
+      for (const row of group.rows) {
+        await api(`/api/sets/${row.id}`, { method: "PATCH", body: JSON.stringify({ retailPrice: next }) });
+      }
+    });
+  }
+
+  const retailFromBrickset = group.rows.some((row) => row.retailSource === "brickset");
   const unbuiltRow = group.rows.find((row) => row.status === "unbuilt");
 
   function statusLines(status: "built" | "unbuilt") {
@@ -276,6 +288,30 @@ export function SetGroupSheet({ group, onClose, onChanged, onOpenRow, onError }:
             "Add a value each to see the total."
           )}
         </p>
+        <ValueInput
+          label="Original retail"
+          value={group.retail}
+          disabled={busy}
+          onCommit={setRetail}
+          source={
+            retailFromBrickset ? (
+              <>
+                Retail price from{" "}
+                <a href={`https://brickset.com/sets/${encodeURIComponent(/-\d+$/.test(group.setNumber) ? group.setNumber : `${group.setNumber}-1`)}`} target="_blank" rel="noreferrer">
+                  Brickset
+                </a>
+              </>
+            ) : null
+          }
+        />
+        {group.retailTotal !== null ? (
+          <p className="muted value-total">
+            Retail for what you own: <strong>{formatMoney(group.retailTotal)}</strong>
+            {group.value !== null && group.value !== group.retailTotal
+              ? ` · estimated value is ${formatMoney(Math.abs(group.value - group.retailTotal))} ${group.value > group.retailTotal ? "above" : "below"} retail`
+              : ""}
+          </p>
+        ) : null}
         {unbuiltRow ? (
           <button
             type="button"

@@ -3,7 +3,8 @@
 import { useCallback, useRef, useState } from "react";
 import { Scanner } from "@/components/Scanner";
 import { api } from "@/lib/client";
-import type { CollectionSet, ScanResolution } from "@/lib/types";
+import { formatMoney } from "@/lib/groups";
+import type { CollectionSet, MarketInfo, ScanResolution } from "@/lib/types";
 
 type TripCheck = {
   key: string;
@@ -40,6 +41,7 @@ export function ShoppingMode({ onClose, onChanged, onViewSet }: ShoppingModeProp
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [trip, setTrip] = useState<TripCheck[]>([]);
+  const [tag, setTag] = useState("");
   const lastHit = useRef<{ text: string; at: number } | null>(null);
   const checking = useRef(false);
 
@@ -74,7 +76,7 @@ export function ShoppingMode({ onClose, onChanged, onViewSet }: ShoppingModeProp
       try {
         const next = await api<ScanResolution>("/api/scan", {
           method: "POST",
-          body: JSON.stringify({ text: raw || setNumber, format, setNumber }),
+          body: JSON.stringify({ text: raw || setNumber, format, setNumber, prices: true }),
         });
         setResult(next);
         setConfirmSet(next.setNumber);
@@ -120,6 +122,7 @@ export function ShoppingMode({ onClose, onChanged, onViewSet }: ShoppingModeProp
           text: result.raw || result.setNumber,
           format: result.kind === "barcode" ? "EAN13" : "QRCode",
           setNumber: result.setNumber,
+          prices: true,
         }),
       });
       setResult(refreshed);
@@ -132,6 +135,7 @@ export function ShoppingMode({ onClose, onChanged, onViewSet }: ShoppingModeProp
   }
 
   function scanNext() {
+    setTag("");
     setResult(null);
     setError("");
     setConfirmSet("");
@@ -178,6 +182,8 @@ export function ShoppingMode({ onClose, onChanged, onViewSet }: ShoppingModeProp
             {result.setNumber ? `#${result.setNumber}` : "Set number needed"}
             {owned && breakdown(result) ? ` · ${breakdown(result)}` : ""}
           </span>
+
+          {result.market ? <MarketLine market={result.market} tag={tag} onTag={setTag} /> : null}
 
           {result.needsSetNumber ? (
             <form
@@ -244,5 +250,51 @@ export function ShoppingMode({ onClose, onChanged, onViewSet }: ShoppingModeProp
         </div>
       ) : null}
     </Scanner>
+  );
+}
+
+// Is the price tag fair? Compares it with the recent new-set price on Brick Owl.
+function MarketLine({ market, tag, onTag }: { market: MarketInfo; tag: string; onTag: (value: string) => void }) {
+  const none = market.newUsd === null && market.usedUsd === null && market.retailUsd === null;
+  const tagValue = Number(tag.replace(/[$,\s]/g, ""));
+  const hasTag = tag.trim() !== "" && Number.isFinite(tagValue) && tagValue > 0;
+
+  function verdict(reference: number | null, label: string) {
+    if (!hasTag || reference === null) return null;
+    const diff = Math.round((tagValue - reference) * 100) / 100;
+    const percent = Math.round((Math.abs(diff) / reference) * 100);
+    if (Math.abs(diff) < 0.5) return `About the same as ${label}`;
+    return `${formatMoney(Math.abs(diff))} (${percent}%) ${diff < 0 ? "below" : "above"} ${label}`;
+  }
+
+  const main = verdict(market.newUsd, "Brick Owl new");
+  const retail = verdict(market.retailUsd, "retail");
+  const good = hasTag && market.newUsd !== null && tagValue <= market.newUsd;
+
+  return (
+    <div className="market" aria-label="Market price">
+      {none ? (
+        <span>No price found for this set.</span>
+      ) : (
+        <span>
+          {market.newUsd !== null ? <b>New ≈ {formatMoney(market.newUsd)}</b> : null}
+          {market.usedUsd !== null ? ` · Used ≈ ${formatMoney(market.usedUsd)}` : ""}
+          {market.retailUsd !== null ? ` · Retail ${formatMoney(market.retailUsd)}` : ""}
+        </span>
+      )}
+      <label className="market-tag">
+        <span>Price on the tag</span>
+        <input value={tag} onChange={(event) => onTag(event.target.value)} inputMode="decimal" placeholder="$" aria-label="Price on the tag" />
+      </label>
+      {main ? <strong className={good ? "fair" : "pricey"}>{main}</strong> : null}
+      {retail ? <small>{retail}</small> : null}
+      <small>
+        Prices from{" "}
+        <a href={market.owlLink} target="_blank" rel="noreferrer">
+          Brick Owl
+        </a>
+        , updated daily.
+      </small>
+    </div>
   );
 }

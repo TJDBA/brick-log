@@ -124,6 +124,8 @@ export function BrickLogApp() {
   const [valuesBusy, setValuesBusy] = useState(false);
   const [valuesMessage, setValuesMessage] = useState("");
   const [refreshValues, setRefreshValues] = useState(false);
+  const [retailBusy, setRetailBusy] = useState(false);
+  const [retailMessage, setRetailMessage] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -259,6 +261,14 @@ export function BrickLogApp() {
       });
   }, [sets, figs, query, figFilter]);
 
+  const totals = useMemo(() => {
+    const groups = groupSets(sets);
+    return {
+      value: groups.reduce((total, group) => total + (group.value ?? 0), 0),
+      retail: groups.reduce((total, group) => total + (group.retailTotal ?? 0), 0),
+    };
+  }, [sets]);
+
   const totalValue = useMemo(
     () => groupSets(sets).reduce((total, group) => total + (group.value ?? 0), 0),
     [sets],
@@ -356,6 +366,29 @@ export function BrickLogApp() {
       setError(err instanceof Error ? err.message : "Could not look up values");
     } finally {
       setValuesBusy(false);
+    }
+  }
+
+  async function fillRetail() {
+    setRetailBusy(true);
+    setRetailMessage("");
+    setError("");
+    try {
+      const data = await api<{ looked: number; updatedSets: number; remaining: number; stoppedByLimit: boolean; notFound: string[]; noPrice: string[] }>(
+        "/api/sets/fill-retail",
+        { method: "POST" },
+      );
+      await refresh();
+      const parts = [`Looked up ${data.looked} sets, set ${data.updatedSets} retail prices.`];
+      if (data.stoppedByLimit) parts.push("Brickset's daily limit was reached. Run it again tomorrow.");
+      else if (data.remaining > 0) parts.push(`${data.remaining} more to do. Run it again to continue.`);
+      if (data.noPrice.length) parts.push(`No US retail price: ${data.noPrice.map((n) => `#${n}`).join(", ")}.`);
+      if (data.notFound.length) parts.push(`Not on Brickset: ${data.notFound.map((n) => `#${n}`).join(", ")}.`);
+      setRetailMessage(parts.join(" "));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not look up retail prices");
+    } finally {
+      setRetailBusy(false);
     }
   }
 
@@ -789,6 +822,28 @@ export function BrickLogApp() {
             .
           </p>
           {valuesMessage ? <p role="status">{valuesMessage}</p> : null}
+          <button type="button" className="btn primary" onClick={() => void fillRetail()} disabled={retailBusy}>
+            {retailBusy ? "Looking up retail prices…" : "Look up original retail prices"}
+          </button>
+          <p className="muted">
+            US retail prices from{" "}
+            <a href="https://brickset.com/?utm_source=BrickLog" target="_blank" rel="noreferrer">
+              Brickset
+            </a>
+            . Prices you typed are never changed.
+          </p>
+          {retailMessage ? <p role="status">{retailMessage}</p> : null}
+          {totals.value > 0 || totals.retail > 0 ? (
+            <p>
+              Collection: estimated value <strong>{formatMoney(totals.value)}</strong>
+              {totals.retail > 0 ? (
+                <>
+                  , original retail <strong>{formatMoney(totals.retail)}</strong>
+                </>
+              ) : null}
+              .
+            </p>
+          ) : null}
           <a className="btn secondary" href="./api/export?format=csv">
             Export CSV
           </a>

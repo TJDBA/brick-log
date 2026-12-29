@@ -20,6 +20,8 @@ type SetRow = {
   estimated_value: number | string | null;
   value_source: string;
   value_updated: string | null;
+  retail_price: number | string | null;
+  retail_source: string;
   purchase_date: string | Date | null;
   location: string;
   notes: string;
@@ -34,7 +36,7 @@ type SetRow = {
 
 const LIST_COLUMNS = `
   id, set_number, name, theme, year, pieces, quantity, status, condition,
-  purchase_price, estimated_value, value_source, value_updated, purchase_date, location, notes, image_url, barcode, light_kits,
+  purchase_price, estimated_value, value_source, value_updated, retail_price, retail_source, purchase_date, location, notes, image_url, barcode, light_kits,
   (photo_data is not null) as has_photo, is_sample, created_at, updated_at
 `;
 
@@ -74,6 +76,8 @@ export function mapSet(row: SetRow): CollectionSet {
     estimatedValue: asNumber(row.estimated_value),
     valueSource: (row.value_source || "") as CollectionSet["valueSource"],
     valueUpdated: row.value_updated,
+    retailPrice: asNumber(row.retail_price),
+    retailSource: (row.retail_source || "") as CollectionSet["retailSource"],
     purchaseDate: asDate(row.purchase_date),
     location: row.location,
     notes: row.notes,
@@ -114,9 +118,9 @@ export async function createSet(owner: string, input: SetInput): Promise<Collect
   await sql(
     `insert into sets (
       id, owner, set_number, name, theme, year, pieces, quantity, status, condition,
-      purchase_price, purchase_date, location, notes, image_url, barcode, is_sample, light_kits, estimated_value, value_source
+      purchase_price, purchase_date, location, notes, image_url, barcode, is_sample, light_kits, estimated_value, value_source, retail_price, retail_source
     ) values (
-      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20
+      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22
     )`,
     [
       id,
@@ -139,6 +143,8 @@ export async function createSet(owner: string, input: SetInput): Promise<Collect
       input.lightKits ?? 0,
       input.estimatedValue ?? null,
       input.estimatedValue === undefined || input.estimatedValue === null ? "" : (input.valueSource ?? "manual"),
+      input.retailPrice ?? null,
+      input.retailPrice === undefined || input.retailPrice === null ? "" : (input.retailSource ?? "manual"),
     ],
   );
   const created = await getSet(owner, id);
@@ -173,6 +179,13 @@ export async function updateSet(owner: string, id: string, input: Partial<SetInp
         : input.estimatedValue === null
           ? ""
           : (input.valueSource ?? "manual"),
+    retailPrice: input.retailPrice === undefined ? current.retailPrice : input.retailPrice,
+    retailSource:
+      input.retailPrice === undefined
+        ? current.retailSource
+        : input.retailPrice === null
+          ? ""
+          : (input.retailSource ?? "manual"),
     valueUpdated:
       input.estimatedValue === undefined || input.estimatedValue === current.estimatedValue
         ? current.valueUpdated
@@ -184,7 +197,7 @@ export async function updateSet(owner: string, id: string, input: Partial<SetInp
     `update sets set
       set_number = $3, name = $4, theme = $5, year = $6, pieces = $7, quantity = $8,
       status = $9, condition = $10, purchase_price = $11, purchase_date = $12,
-      location = $13, notes = $14, image_url = $15, barcode = $16, light_kits = $17, estimated_value = $18, value_source = $19, value_updated = $20,
+      location = $13, notes = $14, image_url = $15, barcode = $16, light_kits = $17, estimated_value = $18, value_source = $19, value_updated = $20, retail_price = $21, retail_source = $22,
       updated_at = datetime('now')
     where owner = $1 and id = $2`,
     [
@@ -208,6 +221,8 @@ export async function updateSet(owner: string, id: string, input: Partial<SetInp
       next.estimatedValue,
       next.valueSource,
       next.valueUpdated,
+      next.retailPrice,
+      next.retailSource,
     ],
   );
   const saved = await getSet(owner, id);
@@ -429,6 +444,8 @@ export async function duplicateSet(owner: string, id: string): Promise<Collectio
     lightKits: current.lightKits,
     estimatedValue: current.estimatedValue,
     valueSource: current.valueSource === "brickowl" ? "brickowl" : undefined,
+    retailPrice: current.retailPrice,
+    retailSource: current.retailSource === "brickset" ? "brickset" : undefined,
   });
   const photo = await readPhoto(owner, id);
   if (photo) await savePhoto(owner, copy.id, photo.mime, photo.bytes);

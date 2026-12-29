@@ -1,3 +1,5 @@
+import { brickOwlConfigured, brickOwlLink, cachedRate, cachedSetPrices } from "@/lib/brickowl";
+import { bricksetConfigured, cachedRetailPrice } from "@/lib/brickset";
 import { lookupSet } from "@/lib/catalog";
 import { listCollection } from "@/lib/collection";
 import { error, json, rateLimit, readJson, requireOwner } from "@/lib/http";
@@ -6,10 +8,30 @@ import { resolveBarcode } from "@/lib/product-lookup";
 import { bookletSetNumber, parseScanPayload } from "@/lib/scan-parse";
 import { defaultStatusForScan, shouldPromptMoveToBuilt } from "@/lib/scan-workflow";
 import { findOwnedCopies, findUnbuiltMatch } from "@/lib/sets";
-import type { ScanResolution } from "@/lib/types";
+import type { MarketInfo, ScanResolution } from "@/lib/types";
 import { cleanText } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
+
+// Shopping mode: what the set sells for on Brick Owl, so a price tag can be judged.
+async function withMarket(resolution: ScanResolution, wanted: boolean): Promise<ScanResolution> {
+  if (!wanted || !resolution.setNumber) return resolution;
+  const market: MarketInfo = { newUsd: null, usedUsd: null, retailUsd: null, owlLink: brickOwlLink(resolution.setNumber) };
+  const owned = resolution.ownership.sets.find((set) => set.retailPrice !== null);
+  market.retailUsd = owned?.retailPrice ?? null;
+  const [owl, retail] = await Promise.allSettled([
+    brickOwlConfigured() ? Promise.all([cachedSetPrices(resolution.setNumber), cachedRate()]) : Promise.resolve(null),
+    market.retailUsd === null && bricksetConfigured() ? cachedRetailPrice(resolution.setNumber) : Promise.resolve(null),
+  ]);
+  if (owl.status === "fulfilled" && owl.value && owl.value[0] !== "not-found") {
+    const [prices, rate] = owl.value;
+    market.newUsd = prices.newGbp === null ? null : Math.round(prices.newGbp * rate * 100) / 100;
+    market.usedUsd = prices.usedGbp === null ? null : Math.round(prices.usedGbp * rate * 100) / 100;
+  }
+  if (retail.status === "fulfilled" && typeof retail.value === "number") market.retailUsd = retail.value;
+  resolution.market = market;
+  return resolution;
+}
 
 async function ownershipFor(owner: string, setNumber: string, barcode: string) {
   const copies = await findOwnedCopies(owner, setNumber, barcode);
@@ -24,12 +46,13 @@ export async function POST(request: Request) {
   const owner = requireOwner(request);
 
   try {
-    const body = (await readJson(request, 20_000)) as { text?: unknown; format?: unknown; setNumber?: unknown };
+    const body = (await readJson(request, 20_000)) as { text?: unknown; format?: unknown; setNumber?: unknown; prices?: unknown };
     const text = cleanText(body.text, 2000);
     const format = cleanText(body.format, 40);
     const confirmedSet = cleanText(body.setNumber, 32);
     if (!text && !confirmedSet) return error("Nothing was scanned");
 
+    const wantsPrices = body.prices === true;
     const parsed = parseScanPayload(text || confirmedSet, format);
     const resolution: ScanResolution = {
       kind: parsed.kind,
@@ -72,13 +95,13 @@ export async function POST(request: Request) {
       } else {
         resolution.message = product.message;
       }
-      return json(resolution);
+      return json(await withMarket(resolution, wantsPrices));
     }
 
     if (!resolution.setNumber) {
       resolution.needsSetNumber = true;
       resolution.message = "This code did not include a set number. Confirm the decoded text, then enter the set number.";
-      return json(resolution);
+      return json(await withMarket(resolution, wantsPrices));
     }
 
     try {
@@ -93,7 +116,7 @@ export async function POST(request: Request) {
     if (!resolution.lookup && !confirmedSet && bookletSetNumber(parsed.raw)) {
       resolution.needsSetNumber = true;
       resolution.message = `This booklet points to set ${resolution.setNumber}, but the catalog has no match. Check the number on the booklet cover.`;
-      return json(resolution);
+      return json(await withMarket(resolution, wantsPrices));
     }
 
     resolution.ownership = await ownershipFor(owner, resolution.setNumber, resolution.barcode);
@@ -107,7 +130,7 @@ export async function POST(request: Request) {
     } else {
       resolution.message = `Set ${resolution.setNumber} is ready to add as Built.`;
     }
-    return json(resolution);
+    return json(await withMarket(resolution, wantsPrices));
   } catch (err) {
     return error(err instanceof Error ? err.message : "Could not read that scan");
   }

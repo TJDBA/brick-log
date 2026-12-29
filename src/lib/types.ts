@@ -30,6 +30,9 @@ export type CollectionSet = {
   /** "manual" values are never overwritten by a price lookup. */
   valueSource: "" | "manual" | "brickowl";
   valueUpdated: string | null;
+  /** Original US retail price of one copy. */
+  retailPrice: number | null;
+  retailSource: "" | "manual" | "brickset";
   purchaseDate: string | null;
   location: string;
   notes: string;
@@ -68,6 +71,8 @@ export type SetInput = {
   purchasePrice?: number | null;
   estimatedValue?: number | null;
   valueSource?: "manual" | "brickowl";
+  retailPrice?: number | null;
+  retailSource?: "manual" | "brickset";
   purchaseDate?: string | null;
   location?: string;
   notes?: string;
@@ -114,6 +119,15 @@ export type OwnershipSummary = {
   sets: CollectionSet[];
 };
 
+export type MarketInfo = {
+  /** Recent average price for a new set on Brick Owl, in dollars. */
+  newUsd: number | null;
+  usedUsd: number | null;
+  /** Original US retail price, when a Brickset key is set. */
+  retailUsd: number | null;
+  owlLink: string;
+};
+
 export type ScanResolution = {
   kind: ScanKind;
   raw: string;
@@ -128,6 +142,8 @@ export type ScanResolution = {
   promptMoveToBuilt: boolean;
   productTitle: string;
   ownership: OwnershipSummary;
+  /** Only when the scan asked for prices (shopping mode). */
+  market?: MarketInfo | null;
 };
 
 export const PRESET_THEMES = [

@@ -18,6 +18,10 @@ export type SetGroup = {
   lightKits: number;
   /** Sum over owned copies of quantity x estimated value; null if no value is set. */
   value: number | null;
+  /** Original retail price of one copy (same for every row of the set). */
+  retail: number | null;
+  /** Sum over owned copies of quantity x retail price. */
+  retailTotal: number | null;
   /** The row that new details and light kits are written to. */
   primary: CollectionSet;
   createdAt: string;
@@ -39,6 +43,13 @@ function ownedValue(rows: CollectionSet[]): number | null {
     any = true;
   }
   return any ? Math.round(total * 100) / 100 : null;
+}
+
+function ownedRetail(rows: CollectionSet[]): number | null {
+  const retail = rows.find((row) => row.retailPrice !== null)?.retailPrice ?? null;
+  if (retail === null) return null;
+  const owned = rows.filter((row) => row.status === "built" || row.status === "unbuilt").reduce((total, row) => total + row.quantity, 0);
+  return owned > 0 ? Math.round(retail * owned * 100) / 100 : null;
 }
 
 export function formatMoney(value: number): string {
@@ -77,6 +88,8 @@ export function groupSets(sets: CollectionSet[]): SetGroup[] {
       owned: built + unbuilt,
       lightKits: rows.reduce((total, row) => total + row.lightKits, 0),
       value: ownedValue(rows),
+      retail: rows.find((row) => row.retailPrice !== null)?.retailPrice ?? null,
+      retailTotal: ownedRetail(rows),
       primary,
       createdAt: rows.reduce((latest, row) => (row.createdAt > latest ? row.createdAt : latest), ""),
     });

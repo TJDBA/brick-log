@@ -67,3 +67,27 @@ export async function lookupSetPrices(setNumber: string): Promise<SetPrices | "n
     usedGbp: pick(data, ["6months_average_used", "2year_average_used", "current_average_used"]),
   };
 }
+
+// Shopping mode asks for the same set many times, so keep answers for a while.
+const TTL_MS = 6 * 60 * 60 * 1000;
+const cache = globalThis as unknown as {
+  owlRate?: { value: number; at: number };
+  owlPrices?: Map<string, { at: number; value: SetPrices | "not-found" }>;
+};
+
+export async function cachedRate(): Promise<number> {
+  if (cache.owlRate && Date.now() - cache.owlRate.at < TTL_MS) return cache.owlRate.value;
+  const value = await gbpToUsd();
+  cache.owlRate = { value, at: Date.now() };
+  return value;
+}
+
+export async function cachedSetPrices(setNumber: string): Promise<SetPrices | "not-found"> {
+  cache.owlPrices ??= new Map();
+  const key = setNumber.replace(/-1$/, "");
+  const hit = cache.owlPrices.get(key);
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
+  const value = await lookupSetPrices(key);
+  cache.owlPrices.set(key, { at: Date.now(), value });
+  return value;
+}

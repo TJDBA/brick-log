@@ -99,6 +99,7 @@ export function parseSetInput(body: unknown, partial = false): SetInput & Partia
   if (!partial || data.condition !== undefined) input.condition = cleanCondition(data.condition);
   if (!partial || data.purchasePrice !== undefined) input.purchasePrice = cleanPrice(data.purchasePrice);
   if (!partial || data.estimatedValue !== undefined) input.estimatedValue = cleanPrice(data.estimatedValue);
+  if (!partial || data.retailPrice !== undefined) input.retailPrice = cleanPrice(data.retailPrice);
   if (!partial || data.purchaseDate !== undefined) input.purchaseDate = cleanDate(data.purchaseDate);
   if (!partial || data.location !== undefined) input.location = cleanText(data.location, 120);
   if (!partial || data.notes !== undefined) input.notes = cleanText(data.notes, MAX_NOTES);
