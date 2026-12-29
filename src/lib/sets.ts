@@ -192,6 +192,17 @@ export async function deleteSet(owner: string, id: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+// Undo for bulk scanning: take one copy away, deleting the row if it was the last.
+export async function removeOneCopy(owner: string, id: string): Promise<boolean> {
+  const current = await getSet(owner, id);
+  if (!current) return false;
+  if (current.quantity > 1) {
+    await updateSet(owner, id, { quantity: current.quantity - 1 });
+    return true;
+  }
+  return deleteSet(owner, id);
+}
+
 export async function findOwnedCopies(owner: string, setNumber: string, barcode = ""): Promise<CollectionSet[]> {
   const found = new Map<string, CollectionSet>();
   if (setNumber) {

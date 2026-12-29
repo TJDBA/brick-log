@@ -221,6 +221,26 @@ const imported = await api("/api/import", {
 });
 assert.equal(imported.imported, 1);
 
+// Bulk scanning: add-built creates then increments, remove-one undoes.
+const bulkOne = await api("/api/sets/add-built", {
+  method: "POST",
+  body: JSON.stringify({ setNumber: "21330", name: "Home Alone" }),
+});
+assert.equal(bulkOne.created, true);
+assert.equal(bulkOne.set.status, "built");
+const bulkTwo = await api("/api/sets/add-built", {
+  method: "POST",
+  body: JSON.stringify({ setNumber: "21330", name: "Home Alone" }),
+});
+assert.equal(bulkTwo.created, false);
+assert.equal(bulkTwo.set.id, bulkOne.set.id);
+assert.equal(bulkTwo.set.quantity, 2);
+await api(`/api/sets/${bulkOne.set.id}/remove-one`, { method: "POST" });
+const afterUndo = await api("/api/sets");
+assert.equal(afterUndo.sets.find((set) => set.id === bulkOne.set.id).quantity, 1);
+await api(`/api/sets/${bulkOne.set.id}/remove-one`, { method: "POST" });
+assert.equal((await api("/api/sets")).sets.some((set) => set.id === bulkOne.set.id), false);
+
 await api(`/api/minifigs/${figs.minifig.id}`, { method: "DELETE" });
 await resetOwned();
 const leftoverFigs = await api("/api/minifigs");

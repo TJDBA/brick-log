@@ -19,10 +19,10 @@ export async function POST(request: Request) {
         quantity: unbuilt.quantity + 1,
         barcode: input.barcode || unbuilt.barcode,
       });
-      return json({ set: updated ? await getCollectionSet(owner, updated.id) : unbuilt });
+      return json({ set: updated ? await getCollectionSet(owner, updated.id) : unbuilt, created: false });
     }
     const created = await createSet(owner, input);
-    return json({ set: await attachCatalogMinifigs(owner, created) }, 201);
+    return json({ set: await attachCatalogMinifigs(owner, created), created: true }, 201);
   } catch (err) {
     return error(err instanceof Error ? err.message : "Could not add unbuilt set");
   }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { BulkScan, BulkToggle } from "@/components/BulkScan";
 import { Scanner } from "@/components/Scanner";
 import { ShoppingMode } from "@/components/ShoppingMode";
 import { api } from "@/lib/client";
@@ -128,6 +129,7 @@ export function BrickLogApp() {
   const [saving, setSaving] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [bulkMode, setBulkMode] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
   const [scanResult, setScanResult] = useState<ScanResolution | null>(null);
   const [ownership, setOwnership] = useState<OwnershipSummary | null>(null);
@@ -155,6 +157,23 @@ export function BrickLogApp() {
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load the collection"))
       .finally(() => setLoading(false));
   }, [refresh]);
+
+  useEffect(() => {
+    try {
+      setBulkMode(window.localStorage.getItem("brick-log-bulk") === "1");
+    } catch {
+      // Storage can be unavailable (private mode); bulk mode just starts off.
+    }
+  }, []);
+
+  function changeBulk(next: boolean) {
+    setBulkMode(next);
+    try {
+      window.localStorage.setItem("brick-log-bulk", next ? "1" : "0");
+    } catch {
+      // Not persisted; fine.
+    }
+  }
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
@@ -1033,7 +1052,16 @@ export function BrickLogApp() {
         </div>
       ) : null}
 
-      {scannerOpen ? <Scanner onDetected={onDetected} onClose={() => setScannerOpen(false)} /> : null}
+      {scannerOpen && !bulkMode ? (
+        <Scanner
+          onDetected={onDetected}
+          onClose={() => setScannerOpen(false)}
+          toolbar={<BulkToggle on={false} onChange={changeBulk} />}
+        />
+      ) : null}
+      {scannerOpen && bulkMode ? (
+        <BulkScan onClose={() => setScannerOpen(false)} onChanged={refresh} onBulkOff={() => changeBulk(false)} />
+      ) : null}
       {shopOpen ? (
         <ShoppingMode
           onClose={() => setShopOpen(false)}
