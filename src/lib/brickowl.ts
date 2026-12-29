@@ -20,7 +20,10 @@ async function owl<T>(path: string, params: Record<string, string>): Promise<T |
     headers: { authorization: `Bearer ${process.env.BRICKOWL_API_KEY?.trim() ?? ""}`, "user-agent": USER_AGENT, accept: "application/json" },
     cache: "no-store",
   });
-  if (response.status === 401 || response.status === 403) throw new Error("Brick Owl rejected the API key.");
+  if (response.status === 401 || response.status === 403) {
+    const detail = (await response.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160);
+    throw new Error(`Brick Owl said ${response.status} for ${path}${detail ? `: ${detail}` : ""}. Check that the key is correct and allowed to read the catalog.`);
+  }
   if (response.status === 429) throw new Error("Brick Owl rate limit reached. Try again in a minute.");
   if (response.status === 404) return null;
   if (!response.ok) return null;

@@ -71,6 +71,6 @@ export async function POST(request: Request) {
       rate,
     });
   } catch (err) {
-    return error(err instanceof Error ? err.message : "Could not look up values", 502);
+    return error(err instanceof Error ? err.message : "Could not look up values", 424);
   }
 }
