@@ -3,93 +3,127 @@ import type { CollectionMinifig, CollectionSet } from "./types";
 
 export type FigOrigin = "owned-set" | "wishlist-set" | "loose";
 
-export type FigEntry = {
-  key: string;
-  origin: FigOrigin;
-  figNumber: string;
-  name: string;
-  imageUrl: string;
-  series: string;
-  /** Figures you have (or, for wishlist sets, would get). */
-  quantity: number;
-  /** Loose figures only: the saved record, for editing. */
-  loose?: CollectionMinifig;
-  /** Set-derived figures only: the set they come from. */
-  setKey?: string;
-  setNumber?: string;
-  setName?: string;
-  /** Text such as "1 Built · 2 Unbuilt". */
-  detail: string;
-};
-
 export const ORIGIN_LABELS: Record<FigOrigin, string> = {
-  "owned-set": "From owned set",
-  "wishlist-set": "From wishlist set",
+  "owned-set": "From owned sets",
+  "wishlist-set": "From wishlist sets",
   loose: "Not from a set",
 };
 
-// Every minifigure in the collection in one list: the loose ones you added by
-// hand, plus the ones that come with your sets (and wishlist sets, marked as
-// not owned). A set owned twice counts its figures twice.
-export function buildFigEntries(sets: CollectionSet[], loose: CollectionMinifig[]): FigEntry[] {
-  const entries: FigEntry[] = loose.map((fig) => ({
-    key: `loose:${fig.id}`,
-    origin: "loose",
-    figNumber: fig.figNumber,
-    name: fig.name,
-    imageUrl: fig.imageUrl,
-    series: fig.series,
-    quantity: fig.quantity,
-    loose: fig,
-    detail: "",
-  }));
+/** One set a minifigure comes with. */
+export type FigSetSource = {
+  setKey: string;
+  setNumber: string;
+  setName: string;
+  theme: string;
+  /** Figures you have from this set (per-set count x copies owned). */
+  builtCount: number;
+  unbuiltCount: number;
+  wishCount: number;
+};
 
-  type Acc = { entry: FigEntry; built: number; unbuilt: number; wish: number };
-  const bySetFig = new Map<string, Acc>();
+/** One minifigure, however many sets it comes with. */
+export type FigGroup = {
+  key: string;
+  figNumber: string;
+  name: string;
+  imageUrl: string;
+  /** Series of a loose figure; empty for set figures. */
+  series: string;
+  /** Figures you have: loose copies plus copies in owned sets. */
+  quantity: number;
+  looseQty: number;
+  loose: CollectionMinifig[];
+  sets: FigSetSource[];
+  /** Figures inside Built sets / inside Unbuilt (unopened) sets. */
+  builtCount: number;
+  unbuiltCount: number;
+  /** Which kinds of source it has; owned-set and loose can both apply. */
+  origins: FigOrigin[];
+  /** Set themes and loose-figure series, for the theme filter. */
+  themes: string[];
+  /** When it was last added: the newest of its loose copies and its sets. */
+  createdAt: string;
+};
+
+// One list for every minifigure. A figure that comes with several sets (or
+// that you also hold loose) is one entry, not one per set.
+export function buildFigGroups(sets: CollectionSet[], loose: CollectionMinifig[]): FigGroup[] {
+  const groups = new Map<string, FigGroup>();
+
+  function groupFor(figNumber: string, name: string, imageUrl: string): FigGroup {
+    const key = `fig:${(figNumber || name).toLowerCase()}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        key,
+        figNumber,
+        name,
+        imageUrl,
+        series: "",
+        quantity: 0,
+        looseQty: 0,
+        loose: [],
+        sets: [],
+        builtCount: 0,
+        unbuiltCount: 0,
+        origins: [],
+        themes: [],
+        createdAt: "",
+      };
+      groups.set(key, group);
+    }
+    if (!group.imageUrl && imageUrl) group.imageUrl = imageUrl;
+    return group;
+  }
+
+  for (const fig of loose) {
+    const group = groupFor(fig.figNumber, fig.name, fig.imageUrl);
+    group.loose.push(fig);
+    if (fig.createdAt > group.createdAt) group.createdAt = fig.createdAt;
+    group.looseQty += fig.quantity;
+    if (fig.series && !group.series) group.series = fig.series;
+  }
+
   for (const set of sets) {
     if (set.status === "sold") continue;
     const setKey = groupKey(set.setNumber);
     for (const fig of set.minifigs) {
-      const id = `${setKey}|${(fig.figNumber || fig.name).toLowerCase()}`;
-      let acc = bySetFig.get(id);
-      if (!acc) {
-        acc = {
-          entry: {
-            key: `set:${id}`,
-            origin: "wishlist-set",
-            figNumber: fig.figNumber,
-            name: fig.name,
-            imageUrl: fig.imageUrl,
-            series: "",
-            quantity: 0,
-            setKey,
-            setNumber: set.setNumber,
-            setName: set.name,
-            detail: "",
-          },
-          built: 0,
-          unbuilt: 0,
-          wish: 0,
-        };
-        bySetFig.set(id, acc);
+      const group = groupFor(fig.figNumber, fig.name, fig.imageUrl);
+      let source = group.sets.find((item) => item.setKey === setKey);
+      if (!source) {
+        source = { setKey, setNumber: set.setNumber, setName: set.name, theme: set.theme, builtCount: 0, unbuiltCount: 0, wishCount: 0 };
+        group.sets.push(source);
       }
+      if (set.createdAt > group.createdAt) group.createdAt = set.createdAt;
       const count = fig.quantity * set.quantity;
-      if (set.status === "built") acc.built += count;
-      else if (set.status === "unbuilt") acc.unbuilt += count;
-      else acc.wish += count;
+      if (set.status === "built") source.builtCount += count;
+      else if (set.status === "unbuilt") source.unbuiltCount += count;
+      else source.wishCount += count;
     }
   }
 
-  for (const acc of bySetFig.values()) {
-    const owned = acc.built + acc.unbuilt;
-    const parts: string[] = [];
-    if (acc.built) parts.push(`${acc.built} in built sets`);
-    if (acc.unbuilt) parts.push(`${acc.unbuilt} in unbuilt sets`);
-    acc.entry.origin = owned > 0 ? "owned-set" : "wishlist-set";
-    acc.entry.quantity = owned > 0 ? owned : acc.wish;
-    acc.entry.detail = owned > 0 ? parts.join(" · ") : "On your wishlist";
-    entries.push(acc.entry);
+  for (const group of groups.values()) {
+    group.builtCount = group.sets.reduce((total, source) => total + source.builtCount, 0);
+    group.unbuiltCount = group.sets.reduce((total, source) => total + source.unbuiltCount, 0);
+    group.quantity = group.looseQty + group.builtCount + group.unbuiltCount;
+    const owned = group.sets.filter((source) => source.builtCount + source.unbuiltCount > 0);
+    if (owned.length > 0) group.origins.push("owned-set");
+    if (group.looseQty > 0 || group.loose.length > 0) group.origins.push("loose");
+    if (owned.length === 0 && group.sets.some((source) => source.wishCount > 0)) group.origins.push("wishlist-set");
+    // Wishlist-only figures count what the wishlist set would bring.
+    if (group.quantity === 0) group.quantity = group.sets.reduce((total, source) => total + source.wishCount, 0);
+    const themes = new Set<string>();
+    for (const source of group.sets) if (source.theme) themes.add(source.theme);
+    if (group.series) themes.add(group.series);
+    group.themes = [...themes];
+    group.sets.sort((a, b) => b.builtCount + b.unbuiltCount - (a.builtCount + a.unbuiltCount) || a.setNumber.localeCompare(b.setNumber));
   }
 
-  return entries.sort((a, b) => a.name.localeCompare(b.name));
+  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function figSetLine(group: FigGroup): string {
+  if (group.sets.length === 0) return "";
+  const first = group.sets[0]!;
+  return group.sets.length === 1 ? `#${first.setNumber} ${first.setName}` : `In ${group.sets.length} sets, including #${first.setNumber} ${first.setName}`;
 }

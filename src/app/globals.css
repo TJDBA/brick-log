@@ -1336,3 +1336,47 @@ h1 {
 .fig-set-row {
   grid-template-columns: 1fr auto;
 }
+
+.filter-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.filter-grid .filter-select {
+  max-width: none;
+  width: 100%;
+}
+
+.filter-grid .sort-select {
+  grid-column: 1 / -1;
+}
+
+.search {
+  position: relative;
+}
+
+.search label {
+  display: block;
+}
+
+.search input {
+  padding-right: 48px;
+}
+
+.search-clear {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 26px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}

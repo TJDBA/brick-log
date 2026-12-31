@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
-import { ORIGIN_LABELS, type FigEntry } from "@/lib/figs";
+import { ORIGIN_LABELS, type FigGroup } from "@/lib/figs";
+import { FIG_STATUS_LABELS, type CollectionMinifig } from "@/lib/types";
 import { formatMoney } from "@/lib/groups";
 
 export type FigPriceInfo = { newUsd: number | null; usedUsd: number | null; found: boolean; updated: string };
@@ -66,54 +67,92 @@ export function FigPriceLine({ figNumber }: { figNumber: string }) {
 }
 
 type FigSheetProps = {
-  entry: FigEntry;
-  /** Every entry for the same figure, so each set it comes with can be listed. */
-  related: FigEntry[];
+  group: FigGroup;
   onClose: () => void;
   onViewSet: (setKey: string) => void;
+  onEditLoose: (fig: CollectionMinifig) => void;
 };
 
-export function FigSheet({ entry, related, onClose, onViewSet }: FigSheetProps) {
-  const sets = related.filter((item) => item.setKey);
+export function FigSheet({ group, onClose, onViewSet, onEditLoose }: FigSheetProps) {
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label="Minifigure details">
       <div className="sheet-card">
         <div className="sheet-head">
-          <h2>{entry.name}</h2>
+          <h2>{group.name}</h2>
           <button type="button" className="icon-btn" onClick={onClose}>
             Close
           </button>
         </div>
-        {entry.imageUrl ? <img className="hero" src={entry.imageUrl} alt="" /> : null}
+        {group.imageUrl ? <img className="hero" src={group.imageUrl} alt="" /> : null}
         <p className="muted">
-          {entry.figNumber || "No ID"}
-          {entry.series ? ` · ${entry.series}` : ""}
+          {group.figNumber || "No ID"}
+          {group.series ? ` · ${group.series}` : ""}
+        </p>
+        <p className="owned-total">
+          <strong>{group.quantity}</strong> {group.origins.length === 1 && group.origins[0] === "wishlist-set" ? "on your wishlist" : "owned"}
         </p>
         <p>
-          <em className={`origin-tag ${entry.origin}`}>{ORIGIN_LABELS[entry.origin]}</em>
-        </p>
-        <FigPriceLine figNumber={entry.figNumber} />
-
-        <h3>Comes with</h3>
-        <div className="break-list">
-          {sets.map((item) => (
-            <div key={item.key} className="break-row fig-set-row">
-              <span>
-                <strong>
-                  #{item.setNumber} {item.setName}
-                </strong>
-                <small className="muted">
-                  {" "}
-                  · {item.quantity > 1 ? `${item.quantity} figures · ` : ""}
-                  {item.detail}
-                </small>
-              </span>
-              <button type="button" className="btn ghost" onClick={() => item.setKey && onViewSet(item.setKey)}>
-                View set
-              </button>
-            </div>
+          {group.origins.map((origin) => (
+            <em key={origin} className={`origin-tag ${origin}`}>
+              {ORIGIN_LABELS[origin]}
+            </em>
           ))}
-        </div>
+        </p>
+        <FigPriceLine figNumber={group.figNumber} />
+
+        {group.sets.length > 0 ? (
+          <>
+            <h3>
+              Comes with {group.sets.length} {group.sets.length === 1 ? "set" : "sets"}
+            </h3>
+            <div className="break-list">
+              {group.sets.map((source) => (
+                <div key={source.setKey} className="break-row fig-set-row">
+                  <span>
+                    <strong>
+                      #{source.setNumber} {source.setName}
+                    </strong>
+                    <small className="muted">
+                      {" "}
+                      · {[
+                        source.builtCount ? `${source.builtCount} in Built` : "",
+                        source.unbuiltCount ? `${source.unbuiltCount} in Unbuilt` : "",
+                        source.wishCount ? `${source.wishCount} on wishlist` : "",
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </small>
+                  </span>
+                  <button type="button" className="btn ghost" onClick={() => onViewSet(source.setKey)}>
+                    View set
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : null}
+
+        {group.loose.length > 0 ? (
+          <>
+            <h3>Loose copies</h3>
+            <div className="break-list">
+              {group.loose.map((fig) => (
+                <div key={fig.id} className="break-row fig-set-row">
+                  <span>
+                    <strong>×{fig.quantity}</strong>
+                    <small className="muted">
+                      {" "}
+                      · {fig.series || "No series"} · {FIG_STATUS_LABELS[fig.status]}
+                    </small>
+                  </span>
+                  <button type="button" className="btn ghost" onClick={() => onEditLoose(fig)}>
+                    Edit
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : null}
       </div>
     </div>
   );

@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BulkScan, BulkToggle } from "@/components/BulkScan";
 import { FigSearch } from "@/components/FigSearch";
 import { FigPriceLine, FigSheet, type FigPriceInfo } from "@/components/FigSheet";
 import { SetGroupSheet } from "@/components/SetGroupSheet";
-import { buildFigEntries, ORIGIN_LABELS, type FigOrigin } from "@/lib/figs";
+import { buildFigGroups, figSetLine, ORIGIN_LABELS, type FigOrigin } from "@/lib/figs";
+import { FIG_SORTS, SET_SORTS, sortFigGroups, sortSetGroups, type FigSort, type SetSort } from "@/lib/sorting";
 import { formatMoney, groupKey, groupSets } from "@/lib/groups";
 import { Scanner } from "@/components/Scanner";
 import { ShoppingMode } from "@/components/ShoppingMode";
@@ -119,6 +120,11 @@ export function BrickLogApp() {
   const [statusFilter, setStatusFilter] = useState<"all" | "built" | "unbuilt" | "wishlist">("all");
   const [themeFilter, setThemeFilter] = useState("all");
   const [figFilter, setFigFilter] = useState<"all" | FigOrigin>("all");
+  const [figStatusFilter, setFigStatusFilter] = useState<"all" | "built" | "unbuilt">("all");
+  const [figThemeFilter, setFigThemeFilter] = useState("all");
+  const [figPriceFilter, setFigPriceFilter] = useState<"all" | "priced" | "unpriced">("all");
+  const [figSort, setFigSort] = useState<FigSort>("name-asc");
+  const [setSort, setSetSort] = useState<SetSort>("added-desc");
   const [selectedFigKey, setSelectedFigKey] = useState<string | null>(null);
   const [figPrices, setFigPrices] = useState<Record<string, FigPriceInfo>>({});
   const [figPricesBusy, setFigPricesBusy] = useState(false);
@@ -154,6 +160,7 @@ export function BrickLogApp() {
   const [csvPreview, setCsvPreview] = useState<Array<Record<string, string>>>([]);
   const [duplicateMode, setDuplicateMode] = useState<"skip" | "merge">("skip");
 
+  const searchRef = useRef<HTMLInputElement>(null);
   const selected = sets.find((set) => set.id === selectedId) ?? null;
 
   const refresh = useCallback(async () => {
@@ -226,8 +233,8 @@ export function BrickLogApp() {
   }, [sets, query, statusFilter, themeFilter]);
 
   const visibleGroups = useMemo(
-    () => groupSets(visibleSets).filter((group) => (litOnly ? group.lightKits > 0 : true)),
-    [visibleSets, litOnly],
+    () => sortSetGroups(groupSets(visibleSets).filter((group) => (litOnly ? group.lightKits > 0 : true)), setSort),
+    [visibleSets, litOnly, setSort],
   );
   const selectedGroup = useMemo(
     () => (selectedKey ? (groupSets(sets).find((group) => group.key === selectedKey) ?? null) : null),
@@ -258,15 +265,41 @@ export function BrickLogApp() {
     if (themeFilter !== "all" && !themeOptions.some(([theme]) => theme === themeFilter)) setThemeFilter("all");
   }, [themeFilter, themeOptions]);
 
+  const allFigGroups = useMemo(() => buildFigGroups(sets, figs), [sets, figs]);
+
+  const figPriceOf = useCallback(
+    (group: { figNumber: string }) => figPrices[group.figNumber.toLowerCase()]?.newUsd ?? null,
+    [figPrices],
+  );
+
+  const figThemeOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const group of allFigGroups) for (const theme of group.themes) counts.set(theme, (counts.get(theme) ?? 0) + 1);
+    return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [allFigGroups]);
+
+  useEffect(() => {
+    if (figThemeFilter !== "all" && !figThemeOptions.some(([theme]) => theme === figThemeFilter)) setFigThemeFilter("all");
+  }, [figThemeFilter, figThemeOptions]);
+
   const visibleFigs = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return buildFigEntries(sets, figs)
-      .filter((fig) => (figFilter === "all" ? true : fig.origin === figFilter))
+    const filtered = allFigGroups
+      .filter((fig) => (figFilter === "all" ? true : fig.origins.includes(figFilter)))
+      .filter((fig) => (figStatusFilter === "built" ? fig.builtCount > 0 : figStatusFilter === "unbuilt" ? fig.unbuiltCount > 0 : true))
+      .filter((fig) => (figThemeFilter === "all" ? true : fig.themes.includes(figThemeFilter)))
+      .filter((fig) => {
+        if (figPriceFilter === "all") return true;
+        const priced = figPriceOf(fig) !== null;
+        return figPriceFilter === "priced" ? priced : !priced;
+      })
       .filter((fig) => {
         if (!needle) return true;
-        return [fig.name, fig.series, fig.figNumber, fig.setName ?? "", fig.setNumber ?? ""].join(" ").toLowerCase().includes(needle);
+        const setText = fig.sets.map((source) => `${source.setNumber} ${source.setName}`).join(" ");
+        return [fig.name, fig.series, fig.figNumber, setText].join(" ").toLowerCase().includes(needle);
       });
-  }, [sets, figs, query, figFilter]);
+    return sortFigGroups(filtered, figSort, figPriceOf);
+  }, [allFigGroups, query, figFilter, figStatusFilter, figThemeFilter, figPriceFilter, figSort, figPriceOf]);
 
   const totals = useMemo(() => {
     const groups = groupSets(sets);
@@ -281,8 +314,7 @@ export function BrickLogApp() {
     [sets],
   );
 
-  const allFigEntries = useMemo(() => buildFigEntries(sets, figs), [sets, figs]);
-  const selectedFig = selectedFigKey ? (allFigEntries.find((entry) => entry.key === selectedFigKey) ?? null) : null;
+  const selectedFig = selectedFigKey ? (allFigGroups.find((group) => group.key === selectedFigKey) ?? null) : null;
 
   const stats = useMemo(() => {
     const built = sets.filter((set) => set.status === "built").reduce((sum, set) => sum + set.quantity, 0);
@@ -600,15 +632,31 @@ export function BrickLogApp() {
       </header>
 
       <div className="shop-bar">
-        <label className="search">
-          <span className="sr-only">Search or check a set</span>
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={tab === "figs" ? "Search minifigures" : "Search or type a set number"}
-            enterKeyHint="search"
-          />
-        </label>
+        <div className="search">
+          <label>
+            <span className="sr-only">Search or check a set</span>
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={tab === "figs" ? "Search minifigures" : "Search or type a set number"}
+              enterKeyHint="search"
+            />
+          </label>
+          {query ? (
+            <button
+              type="button"
+              className="search-clear"
+              aria-label="Clear search"
+              onClick={() => {
+                setQuery("");
+                searchRef.current?.focus();
+              }}
+            >
+              ×
+            </button>
+          ) : null}
+        </div>
         <button type="button" className="scan-chip" onClick={() => setScannerOpen(true)}>
           Scan
         </button>
@@ -687,6 +735,13 @@ export function BrickLogApp() {
                 </option>
               ))}
             </select>
+            <select className="filter-select sort-select" value={setSort} onChange={(event) => setSetSort(event.target.value as SetSort)} aria-label="Sort sets">
+              {SET_SORTS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  Sort: {option.label}
+                </option>
+              ))}
+            </select>
             <button type="button" className={`chip ${litOnly ? "on" : ""}`} onClick={() => setLitOnly(!litOnly)} aria-pressed={litOnly}>
               💡 Light kits
             </button>
@@ -740,7 +795,11 @@ export function BrickLogApp() {
                       {group.unbuilt > 0 ? <em className="status unbuilt">{group.unbuilt} Unbuilt</em> : null}
                     </span>
                   ) : null}
-                  {group.value !== null ? <em className="value-tag">≈ {formatMoney(group.value)}</em> : null}
+                  {group.unitMin !== null && group.unitMax !== null ? (
+                    <em className="value-tag">
+                      ≈ {group.unitMin === group.unitMax ? formatMoney(group.unitMax) : `${formatMoney(group.unitMin)}–${formatMoney(group.unitMax)}`} each
+                    </em>
+                  ) : null}
                   {group.lightKits > 0 ? <em className="light-kit">💡 ×{group.lightKits}</em> : null}
                 </div>
               </button>
@@ -762,43 +821,58 @@ export function BrickLogApp() {
           >
             + Add Minifigure
           </button>
-          <select
-            className="filter-select"
-            value={figFilter}
-            onChange={(event) => setFigFilter(event.target.value as typeof figFilter)}
-            aria-label="Filter minifigures"
-          >
-            <option value="all">All minifigures</option>
-            <option value="owned-set">From owned sets</option>
-            <option value="loose">Not from a set</option>
-            <option value="wishlist-set">From wishlist sets</option>
-          </select>
+          <div className="filter-grid">
+            <select className="filter-select" value={figFilter} onChange={(event) => setFigFilter(event.target.value as typeof figFilter)} aria-label="Filter by source">
+              <option value="all">All sources</option>
+              <option value="owned-set">From owned sets</option>
+              <option value="loose">Not from a set</option>
+              <option value="wishlist-set">From wishlist sets</option>
+            </select>
+            <select
+              className="filter-select"
+              value={figStatusFilter}
+              onChange={(event) => setFigStatusFilter(event.target.value as typeof figStatusFilter)}
+              aria-label="Filter by built or unbuilt"
+            >
+              <option value="all">Built and unbuilt</option>
+              <option value="built">In Built sets</option>
+              <option value="unbuilt">In Unbuilt sets</option>
+            </select>
+            <select className="filter-select" value={figThemeFilter} onChange={(event) => setFigThemeFilter(event.target.value)} aria-label="Filter by theme">
+              <option value="all">All themes</option>
+              {figThemeOptions.map(([theme, count]) => (
+                <option key={theme} value={theme}>
+                  {theme} ({count})
+                </option>
+              ))}
+            </select>
+            <select
+              className="filter-select"
+              value={figPriceFilter}
+              onChange={(event) => setFigPriceFilter(event.target.value as typeof figPriceFilter)}
+              aria-label="Filter by price"
+            >
+              <option value="all">Any price</option>
+              <option value="priced">With a price</option>
+              <option value="unpriced">No price</option>
+            </select>
+            <select className="filter-select sort-select" value={figSort} onChange={(event) => setFigSort(event.target.value as FigSort)} aria-label="Sort minifigures">
+              {FIG_SORTS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  Sort: {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <p className="muted">
+            {visibleFigs.length} {visibleFigs.length === 1 ? "minifigure" : "minifigures"}
+          </p>
           {visibleFigs.length === 0 ? (
             <p className="muted">{loading ? "Loading…" : "No minifigures to show. Add sets, or add loose figures with the button above."}</p>
           ) : null}
           <section className="list">
             {visibleFigs.map((fig) => (
-              <button
-                key={fig.key}
-                type="button"
-                className="set-card"
-                onClick={() => {
-                  if (fig.loose) {
-                    setFigDraft({
-                      figNumber: fig.loose.figNumber,
-                      name: fig.loose.name,
-                      series: fig.loose.series,
-                      quantity: String(fig.loose.quantity),
-                      status: fig.loose.status,
-                      imageUrl: fig.loose.imageUrl,
-                    });
-                    setEditingFigId(fig.loose.id);
-                    setFigForm(true);
-                  } else {
-                    setSelectedFigKey(fig.key);
-                  }
-                }}
-              >
+              <button key={fig.key} type="button" className="set-card" onClick={() => setSelectedFigKey(fig.key)}>
                 <div className="thumb">{fig.imageUrl ? <img src={fig.imageUrl} alt="" /> : <span>Fig</span>}</div>
                 <div className="set-copy">
                   <strong>{fig.name}</strong>
@@ -808,19 +882,14 @@ export function BrickLogApp() {
                     {fig.quantity > 1 ? ` · ×${fig.quantity}` : ""}
                   </span>
                   <span>
-                    <em className={`origin-tag ${fig.origin}`}>{ORIGIN_LABELS[fig.origin]}</em>
-                    {figPrices[fig.figNumber.toLowerCase()]?.newUsd != null ? (
-                      <em className="value-tag"> ≈ {formatMoney(figPrices[fig.figNumber.toLowerCase()]!.newUsd!)}</em>
-                    ) : null}
+                    {fig.origins.map((origin) => (
+                      <em key={origin} className={`origin-tag ${origin}`}>
+                        {ORIGIN_LABELS[origin]}
+                      </em>
+                    ))}
+                    {figPriceOf(fig) !== null ? <em className="value-tag"> ≈ {formatMoney(figPriceOf(fig)!)}</em> : null}
                   </span>
-                  {fig.setNumber ? (
-                    <span>
-                      #{fig.setNumber} {fig.setName}
-                      {fig.detail ? ` · ${fig.detail}` : ""}
-                    </span>
-                  ) : fig.loose ? (
-                    <em className={`status ${fig.loose.status === "built" ? "built" : "unbuilt"}`}>{FIG_STATUS_LABELS[fig.loose.status]}</em>
-                  ) : null}
+                  {fig.sets.length > 0 ? <span>{figSetLine(fig)}</span> : null}
                 </div>
               </button>
             ))}
@@ -1057,12 +1126,23 @@ export function BrickLogApp() {
         </div>
       ) : null}
 
-      {selectedFig && !selectedGroup && !formOpen ? (
+      {selectedFig && !selectedGroup && !formOpen && !figForm ? (
         <FigSheet
-          entry={selectedFig}
-          related={allFigEntries.filter((entry) => entry.figNumber && entry.figNumber === selectedFig.figNumber && entry.setKey)}
+          group={selectedFig}
           onClose={() => setSelectedFigKey(null)}
           onViewSet={(setKey) => setSelectedKey(setKey)}
+          onEditLoose={(fig) => {
+            setFigDraft({
+              figNumber: fig.figNumber,
+              name: fig.name,
+              series: fig.series,
+              quantity: String(fig.quantity),
+              status: fig.status,
+              imageUrl: fig.imageUrl,
+            });
+            setEditingFigId(fig.id);
+            setFigForm(true);
+          }}
         />
       ) : null}
 

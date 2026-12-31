@@ -18,6 +18,9 @@ export type SetGroup = {
   lightKits: number;
   /** Sum over owned copies of quantity x estimated value; null if no value is set. */
   value: number | null;
+  /** Lowest and highest value of one copy among owned copies (Built and Unbuilt can differ). */
+  unitMin: number | null;
+  unitMax: number | null;
   /** Original retail price of one copy (same for every row of the set). */
   retail: number | null;
   /** Sum over owned copies of quantity x retail price. */
@@ -43,6 +46,13 @@ function ownedValue(rows: CollectionSet[]): number | null {
     any = true;
   }
   return any ? Math.round(total * 100) / 100 : null;
+}
+
+function unitRange(rows: CollectionSet[]): { unitMin: number | null; unitMax: number | null } {
+  const values = rows
+    .filter((row) => (row.status === "built" || row.status === "unbuilt") && row.estimatedValue !== null)
+    .map((row) => row.estimatedValue as number);
+  return values.length ? { unitMin: Math.min(...values), unitMax: Math.max(...values) } : { unitMin: null, unitMax: null };
 }
 
 function ownedRetail(rows: CollectionSet[]): number | null {
@@ -88,6 +98,7 @@ export function groupSets(sets: CollectionSet[]): SetGroup[] {
       owned: built + unbuilt,
       lightKits: rows.reduce((total, row) => total + row.lightKits, 0),
       value: ownedValue(rows),
+      ...unitRange(rows),
       retail: rows.find((row) => row.retailPrice !== null)?.retailPrice ?? null,
       retailTotal: ownedRetail(rows),
       primary,
