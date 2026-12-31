@@ -1,6 +1,8 @@
 // Prices from Brick Owl (https://www.brickowl.com). Their terms require a link
 // back wherever their prices are shown. Prices come in GBP; we convert to USD.
 
+import { catalogHasSet } from "./catalog";
+
 const BASE = process.env.BRICKOWL_API_BASE || "https://api.brickowl.com/v1";
 const FX_URL = process.env.BRICKOWL_FX_URL || "https://api.frankfurter.dev/v1/latest?base=GBP&symbols=USD";
 const USER_AGENT = "BrickLog/1.0 (personal collection tracker)";
@@ -120,37 +122,42 @@ export function brickOwlFigLink(figNumber: string): string {
 }
 
 // ---- LEGO item numbers ---------------------------------------------------
-// Promotional sets and box labels carry a 7-digit item number (6392343) that
-// differs from the set number the catalog uses (5006911). Brick Owl knows both.
+// Promotional sets and instruction booklets carry a 7-digit item number
+// (6392343, 6393176) that differs from the set number the catalog uses
+// (5006911, 40483). Brick Owl lists both, for the set and for its booklet.
 
-const idCache = globalThis as unknown as { owlSetIds?: Promise<Map<string, string>> };
+type ItemType = "Set" | "Instructions";
+const idCache = globalThis as unknown as { owlSetIds?: Partial<Record<ItemType, Promise<Map<string, string[]>>>> };
 
-async function boidToSetNumber(): Promise<Map<string, string>> {
-  idCache.owlSetIds ??= (async () => {
-    const data = await owl<{ boids?: Record<string, string[]> }>("catalog/id_list", { type: "Set", id_type: "rebrickable_id" });
-    const map = new Map<string, string>();
-    for (const [boid, ids] of Object.entries(data?.boids ?? {})) {
-      const id = ids.find((value) => /^\d+-\d+$/.test(value));
-      if (id) map.set(boid, id);
-    }
-    return map;
+// Every set number Brick Owl knows for each item (about 20,000 sets). Kept in
+// memory; it costs one of the 100 daily list requests.
+function boidSetNumbers(type: ItemType): Promise<Map<string, string[]>> {
+  idCache.owlSetIds ??= {};
+  idCache.owlSetIds[type] ??= (async () => {
+    const data = await owl<{ boids?: Record<string, string[]> }>("catalog/id_list", { type, id_type: "set_number" });
+    return new Map(Object.entries(data?.boids ?? {}));
   })().catch((error: unknown) => {
-    idCache.owlSetIds = undefined;
+    idCache.owlSetIds![type] = undefined;
     throw error;
   });
-  return idCache.owlSetIds;
+  return idCache.owlSetIds[type]!;
 }
 
-// "" when Brick Owl does not know the number.
+// "" when Brick Owl does not know the number or has no set number the catalog knows.
 export async function setNumberFromItemNumber(itemNumber: string): Promise<string> {
   if (!brickOwlConfigured() || !/^\d{6,7}$/.test(itemNumber)) return "";
-  const lookup = await owl<{ boids?: string[] }>("catalog/id_lookup", { id: itemNumber, type: "Set", id_type: "item_no" });
-  const boids = lookup?.boids ?? [];
-  if (boids.length === 0) return "";
-  const map = await boidToSetNumber();
-  for (const boid of boids) {
-    const id = map.get(boid);
-    if (id) return id.replace(/-1$/, "");
+  for (const type of ["Set", "Instructions"] as const) {
+    let lookup = await owl<{ boids?: string[] }>("catalog/id_lookup", { id: itemNumber, type, id_type: "item_no" });
+    if (!lookup?.boids?.length) lookup = await owl<{ boids?: string[] }>("catalog/id_lookup", { id: itemNumber, type });
+    const boids = lookup?.boids ?? [];
+    if (boids.length === 0) continue;
+    const map = await boidSetNumbers(type);
+    for (const boid of boids) {
+      for (const id of map.get(boid) ?? []) {
+        const base = id.replace(/-\d+$/, "");
+        if (base !== itemNumber && /^\d{4,7}$/.test(base) && (await catalogHasSet(base))) return base;
+      }
+    }
   }
   return "";
 }
