@@ -5,7 +5,8 @@ import { BulkScan, BulkToggle } from "@/components/BulkScan";
 import { FigSearch } from "@/components/FigSearch";
 import { FigPriceLine, FigSheet, type FigPriceInfo } from "@/components/FigSheet";
 import { SetGroupSheet } from "@/components/SetGroupSheet";
-import { buildFigGroups, figSetLine, ORIGIN_LABELS, type FigOrigin } from "@/lib/figs";
+import { buildFigGroups, figSetLine, figValue, ORIGIN_LABELS, type FigOrigin } from "@/lib/figs";
+import type { FigGroup as FigGroupType } from "@/lib/figs";
 import { FIG_SORTS, SET_SORTS, sortFigGroups, sortSetGroups, type FigSort, type SetSort } from "@/lib/sorting";
 import { formatMoney, groupKey, groupSets } from "@/lib/groups";
 import { Scanner } from "@/components/Scanner";
@@ -18,6 +19,7 @@ import {
   STATUS_LABELS,
   type CollectionMinifig,
   type CollectionSet,
+  type FigCondition,
   type FigStatus,
   type LookupResult,
   type MinifigLookupResult,
@@ -49,6 +51,7 @@ type FigDraft = {
   series: string;
   quantity: string;
   status: FigStatus;
+  condition: FigCondition;
   imageUrl: string;
 };
 
@@ -71,6 +74,7 @@ const EMPTY_FIG: FigDraft = {
   series: "",
   quantity: "1",
   status: "owned",
+  condition: "used",
   imageUrl: "",
 };
 
@@ -267,10 +271,11 @@ export function BrickLogApp() {
 
   const allFigGroups = useMemo(() => buildFigGroups(sets, figs), [sets, figs]);
 
-  const figPriceOf = useCallback(
-    (group: { figNumber: string }) => figPrices[group.figNumber.toLowerCase()]?.newUsd ?? null,
+  const figValueOf = useCallback(
+    (group: FigGroupType) => figValue(group, figPrices[group.figNumber.toLowerCase()]),
     [figPrices],
   );
+  const figPriceOf = useCallback((group: FigGroupType) => figValueOf(group).unit, [figValueOf]);
 
   const figThemeOptions = useMemo(() => {
     const counts = new Map<string, number>();
@@ -300,6 +305,24 @@ export function BrickLogApp() {
       });
     return sortFigGroups(filtered, figSort, figPriceOf);
   }, [allFigGroups, query, figFilter, figStatusFilter, figThemeFilter, figPriceFilter, figSort, figPriceOf]);
+
+  // Worth of the minifigures shown (so a theme filter totals just that theme).
+  // Kept apart from every set and collection value.
+  const figTotals = useMemo(() => {
+    let usedQty = 0;
+    let usedTotal = 0;
+    let usedUnpriced = 0;
+    let newQty = 0;
+    let newTotal = 0;
+    for (const group of visibleFigs) {
+      const value = figValueOf(group);
+      usedQty += value.usedQty;
+      newQty += value.newQty;
+      if (value.usedQty > 0) value.usedTotal === null ? (usedUnpriced += value.usedQty) : (usedTotal += value.usedTotal);
+      if (value.newTotal !== null) newTotal += value.newTotal;
+    }
+    return { usedQty, usedTotal: Math.round(usedTotal * 100) / 100, usedUnpriced, newQty, newTotal: Math.round(newTotal * 100) / 100 };
+  }, [visibleFigs, figValueOf]);
 
   const totals = useMemo(() => {
     const groups = groupSets(sets);
@@ -555,6 +578,7 @@ export function BrickLogApp() {
       series: figDraft.series.trim(),
       quantity: Number(figDraft.quantity) || 1,
       status: figDraft.status,
+      condition: figDraft.condition,
       imageUrl: figDraft.imageUrl,
     };
     if (editingFigId) {
@@ -864,6 +888,17 @@ export function BrickLogApp() {
               ))}
             </select>
           </div>
+          <div className="fig-totals" role="status">
+            <p>
+              <strong>Used minifigures:</strong> {figTotals.usedQty} {figTotals.usedQty === 1 ? "figure" : "figures"}, worth{" "}
+              <strong>{formatMoney(figTotals.usedTotal)}</strong>
+              {figTotals.usedUnpriced > 0 ? <small> ({figTotals.usedUnpriced} without a price)</small> : null}
+            </p>
+            <small>
+              Used = figures in Built sets and loose figures marked used. Sealed figures in Unbuilt sets ({figTotals.newQty}, ≈{" "}
+              {formatMoney(figTotals.newTotal)}) are not included, and none of this is added to set values.
+            </small>
+          </div>
           <p className="muted">
             {visibleFigs.length} {visibleFigs.length === 1 ? "minifigure" : "minifigures"}
           </p>
@@ -887,7 +922,20 @@ export function BrickLogApp() {
                         {ORIGIN_LABELS[origin]}
                       </em>
                     ))}
-                    {figPriceOf(fig) !== null ? <em className="value-tag"> ≈ {formatMoney(figPriceOf(fig)!)}</em> : null}
+                    {(() => {
+                      const value = figValueOf(fig);
+                      return (
+                        <>
+                          {value.usedQty > 0 && value.usedPrice !== null ? (
+                            <em className="value-tag"> used ≈ {formatMoney(value.usedPrice)}{value.usedFallback ? "*" : ""}</em>
+                          ) : null}
+                          {value.newQty > 0 && value.newPrice !== null ? <em className="value-tag"> new ≈ {formatMoney(value.newPrice)}</em> : null}
+                          {value.usedQty === 0 && value.newQty === 0 && value.unit !== null ? (
+                            <em className="value-tag"> new ≈ {formatMoney(value.unit)}</em>
+                          ) : null}
+                        </>
+                      );
+                    })()}
                   </span>
                   {fig.sets.length > 0 ? <span>{figSetLine(fig)}</span> : null}
                 </div>
@@ -1131,6 +1179,7 @@ export function BrickLogApp() {
           group={selectedFig}
           onClose={() => setSelectedFigKey(null)}
           onViewSet={(setKey) => setSelectedKey(setKey)}
+          value={figValueOf(selectedFig)}
           onEditLoose={(fig) => {
             setFigDraft({
               figNumber: fig.figNumber,
@@ -1138,6 +1187,7 @@ export function BrickLogApp() {
               series: fig.series,
               quantity: String(fig.quantity),
               status: fig.status,
+              condition: fig.condition,
               imageUrl: fig.imageUrl,
             });
             setEditingFigId(fig.id);
@@ -1291,6 +1341,13 @@ export function BrickLogApp() {
               <label>
                 Quantity
                 <input value={figDraft.quantity} onChange={(event) => setFigDraft({ ...figDraft, quantity: event.target.value })} inputMode="numeric" />
+              </label>
+              <label>
+                Condition
+                <select value={figDraft.condition} onChange={(event) => setFigDraft({ ...figDraft, condition: event.target.value as FigCondition })}>
+                  <option value="used">Used (priced as used)</option>
+                  <option value="new">New (priced as new)</option>
+                </select>
               </label>
               <label>
                 Status

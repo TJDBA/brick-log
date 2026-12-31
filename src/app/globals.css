@@ -1380,3 +1380,20 @@ h1 {
   display: grid;
   place-items: center;
 }
+
+.fig-totals {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+
+.fig-totals p {
+  margin: 0;
+}
+
+.fig-totals small {
+  color: var(--muted);
+}

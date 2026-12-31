@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "./db";
-import type { CollectionMinifig, CollectionSet, FigStatus, MinifigInput, SetMinifig } from "./types";
+import type { CollectionMinifig, CollectionSet, FigCondition, FigStatus, MinifigInput, SetMinifig } from "./types";
 
 const MAX_FIGS = 5000;
 
@@ -11,6 +11,7 @@ type FigRow = {
   series: string;
   quantity: number | string;
   status: string;
+  condition: string;
   image_url: string;
   is_sample: boolean | string | number;
   created_at: string | Date;
@@ -47,6 +48,7 @@ function mapFig(row: FigRow): CollectionMinifig {
     series: row.series,
     quantity: asNumber(row.quantity),
     status: row.status as FigStatus,
+    condition: (row.condition === "new" ? "new" : "used") as FigCondition,
     imageUrl: row.image_url,
     isSample: asBool(row.is_sample),
     createdAt: asIso(row.created_at),
@@ -66,7 +68,7 @@ function mapSetFig(row: SetFigRow): SetMinifig {
 
 export async function listMinifigs(owner: string): Promise<CollectionMinifig[]> {
   const rows = await sql<FigRow>(
-    `select id, fig_number, name, series, quantity, status, image_url, is_sample, created_at, updated_at
+    `select id, fig_number, name, series, quantity, status, condition, image_url, is_sample, created_at, updated_at
      from minifigs where owner = $1 order by created_at desc`,
     [owner],
   );
@@ -75,7 +77,7 @@ export async function listMinifigs(owner: string): Promise<CollectionMinifig[]> 
 
 export async function getMinifig(owner: string, id: string): Promise<CollectionMinifig | null> {
   const rows = await sql<FigRow>(
-    `select id, fig_number, name, series, quantity, status, image_url, is_sample, created_at, updated_at
+    `select id, fig_number, name, series, quantity, status, condition, image_url, is_sample, created_at, updated_at
      from minifigs where owner = $1 and id = $2`,
     [owner, id],
   );
@@ -87,8 +89,8 @@ export async function createMinifig(owner: string, input: MinifigInput): Promise
   if (Number(count[0]?.count ?? 0) >= MAX_FIGS) throw new Error("Minifigure limit reached");
   const id = randomUUID();
   await sql(
-    `insert into minifigs (id, owner, fig_number, name, series, quantity, status, image_url, is_sample)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    `insert into minifigs (id, owner, fig_number, name, series, quantity, status, image_url, is_sample, condition)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
     [
       id,
       owner,
@@ -99,6 +101,7 @@ export async function createMinifig(owner: string, input: MinifigInput): Promise
       input.status ?? "owned",
       input.imageUrl ?? "",
       input.isSample === true,
+      input.condition ?? "used",
     ],
   );
   const created = await getMinifig(owner, id);
@@ -111,7 +114,7 @@ export async function updateMinifig(owner: string, id: string, input: Partial<Mi
   if (!current) return null;
   await sql(
     `update minifigs set
-      fig_number = $3, name = $4, series = $5, quantity = $6, status = $7, image_url = $8, updated_at = datetime('now')
+      fig_number = $3, name = $4, series = $5, quantity = $6, status = $7, image_url = $8, condition = $9, updated_at = datetime('now')
      where owner = $1 and id = $2`,
     [
       owner,
@@ -122,6 +125,7 @@ export async function updateMinifig(owner: string, id: string, input: Partial<Mi
       input.quantity ?? current.quantity,
       input.status ?? current.status,
       input.imageUrl ?? current.imageUrl,
+      input.condition ?? current.condition,
     ],
   );
   return getMinifig(owner, id);

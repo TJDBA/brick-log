@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
-import { ORIGIN_LABELS, type FigGroup } from "@/lib/figs";
+import { ORIGIN_LABELS, type FigGroup, type FigValue } from "@/lib/figs";
 import { FIG_STATUS_LABELS, type CollectionMinifig } from "@/lib/types";
 import { formatMoney } from "@/lib/groups";
 
@@ -68,12 +68,13 @@ export function FigPriceLine({ figNumber }: { figNumber: string }) {
 
 type FigSheetProps = {
   group: FigGroup;
+  value: FigValue;
   onClose: () => void;
   onViewSet: (setKey: string) => void;
   onEditLoose: (fig: CollectionMinifig) => void;
 };
 
-export function FigSheet({ group, onClose, onViewSet, onEditLoose }: FigSheetProps) {
+export function FigSheet({ group, value, onClose, onViewSet, onEditLoose }: FigSheetProps) {
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label="Minifigure details">
       <div className="sheet-card">
@@ -99,6 +100,14 @@ export function FigSheet({ group, onClose, onViewSet, onEditLoose }: FigSheetPro
           ))}
         </p>
         <FigPriceLine figNumber={group.figNumber} />
+        {value.usedTotal !== null || value.newTotal !== null ? (
+          <p className="muted fig-worth">
+            Worth for what you own:{" "}
+            <strong>{formatMoney((value.usedTotal ?? 0) + (value.newTotal ?? 0))}</strong>
+            {value.usedTotal !== null ? ` · ${value.usedQty} used × ${formatMoney(value.usedPrice ?? 0)}${value.usedFallback ? " (new price, no used price)" : ""}` : ""}
+            {value.newTotal !== null ? ` · ${value.newQty} new × ${formatMoney(value.newPrice ?? 0)}` : ""}. Figures in Built sets and used loose figures use the used price; figures in Unbuilt sets and new loose figures use the new price.
+          </p>
+        ) : null}
 
         {group.sets.length > 0 ? (
           <>
@@ -142,7 +151,7 @@ export function FigSheet({ group, onClose, onViewSet, onEditLoose }: FigSheetPro
                     <strong>×{fig.quantity}</strong>
                     <small className="muted">
                       {" "}
-                      · {fig.series || "No series"} · {FIG_STATUS_LABELS[fig.status]}
+                      · {fig.series || "No series"} · {fig.condition === "new" ? "New" : "Used"} · {FIG_STATUS_LABELS[fig.status]}
                     </small>
                   </span>
                   <button type="button" className="btn ghost" onClick={() => onEditLoose(fig)}>

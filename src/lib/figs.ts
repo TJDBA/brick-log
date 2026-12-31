@@ -127,3 +127,41 @@ export function figSetLine(group: FigGroup): string {
   const first = group.sets[0]!;
   return group.sets.length === 1 ? `#${first.setNumber} ${first.setName}` : `In ${group.sets.length} sets, including #${first.setNumber} ${first.setName}`;
 }
+
+export type FigPrices = { newUsd: number | null; usedUsd: number | null };
+
+export type FigValue = {
+  /** Figures priced as used: inside Built sets, plus loose figures marked used. */
+  usedQty: number;
+  /** Figures priced as new: inside Unbuilt sets, plus loose figures marked new. */
+  newQty: number;
+  usedPrice: number | null;
+  newPrice: number | null;
+  /** Worth of the used / new figures together; null when there is no price. */
+  usedTotal: number | null;
+  newTotal: number | null;
+  /** True when a used figure had no used price and the new price stood in. */
+  usedFallback: boolean;
+  /** The price of one figure in its main context (used first), for sorting. */
+  unit: number | null;
+};
+
+// Figures in Built sets and loose used figures are worth Brick Owl's used
+// price; figures in Unbuilt (sealed) sets and loose new figures, the new price.
+export function figValue(group: FigGroup, price: FigPrices | undefined): FigValue {
+  const usedQty = group.builtCount + group.loose.filter((fig) => fig.condition === "used").reduce((total, fig) => total + fig.quantity, 0);
+  const newQty = group.unbuiltCount + group.loose.filter((fig) => fig.condition === "new").reduce((total, fig) => total + fig.quantity, 0);
+  const usedFallback = Boolean(price) && price!.usedUsd === null && price!.newUsd !== null;
+  const usedPrice = price ? (price.usedUsd ?? price.newUsd) : null;
+  const newPrice = price ? (price.newUsd ?? price.usedUsd) : null;
+  return {
+    usedQty,
+    newQty,
+    usedPrice,
+    newPrice,
+    usedTotal: usedQty > 0 && usedPrice !== null ? Math.round(usedQty * usedPrice * 100) / 100 : null,
+    newTotal: newQty > 0 && newPrice !== null ? Math.round(newQty * newPrice * 100) / 100 : null,
+    usedFallback,
+    unit: usedQty > 0 ? usedPrice : newQty > 0 ? newPrice : (price?.newUsd ?? null),
+  };
+}

@@ -5,6 +5,7 @@ export const FIG_STATUSES = ["owned", "built", "wishlist"] as const;
 export type SetStatus = (typeof STATUSES)[number];
 export type SetCondition = (typeof CONDITIONS)[number];
 export type FigStatus = (typeof FIG_STATUSES)[number];
+export type FigCondition = "used" | "new";
 
 export type SetMinifig = {
   id: string;
@@ -53,6 +54,7 @@ export type CollectionMinifig = {
   series: string;
   quantity: number;
   status: FigStatus;
+  condition: FigCondition;
   imageUrl: string;
   isSample: boolean;
   createdAt: string;
@@ -88,6 +90,7 @@ export type MinifigInput = {
   series?: string;
   quantity?: number;
   status?: FigStatus;
+  condition?: FigCondition;
   imageUrl?: string;
   isSample?: boolean;
 };

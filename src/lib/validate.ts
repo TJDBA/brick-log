@@ -134,6 +134,7 @@ export function parseMinifigInput(body: unknown, partial = false): MinifigInput 
   if (!partial || data.series !== undefined) input.series = cleanText(data.series, 80);
   if (!partial || data.quantity !== undefined) input.quantity = cleanOptionalInt(data.quantity, 1, 999) ?? 1;
   if (!partial || data.status !== undefined) input.status = cleanFigStatus(data.status);
+  if (!partial || data.condition !== undefined) input.condition = data.condition === "new" ? "new" : "used";
   if (!partial || data.imageUrl !== undefined) input.imageUrl = cleanImageUrl(data.imageUrl);
   if (data.isSample === true) input.isSample = true;
   if (partial && data.name === undefined) delete (input as { name?: string }).name;
