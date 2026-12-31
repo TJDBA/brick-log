@@ -329,6 +329,8 @@ export function BrickLogApp() {
     return {
       value: groups.reduce((total, group) => total + (group.value ?? 0), 0),
       retail: groups.reduce((total, group) => total + (group.retailTotal ?? 0), 0),
+      paid: groups.reduce((total, group) => total + (group.paidTotal ?? 0), 0),
+      paidValue: groups.reduce((total, group) => total + (group.paidTotal !== null ? (group.value ?? 0) : 0), 0),
     };
   }, [sets]);
 
@@ -995,6 +997,12 @@ export function BrickLogApp() {
                 </>
               ) : null}
               .
+            </p>
+          ) : null}
+          {totals.paid > 0 ? (
+            <p>
+              Paid so far (sets with a price): <strong>{formatMoney(totals.paid)}</strong>, now worth about{" "}
+              <strong>{formatMoney(totals.paidValue)}</strong>.
             </p>
           ) : null}
           <a className="btn secondary" href="./api/export?format=csv">

@@ -209,6 +209,15 @@ export function SetGroupSheet({ group, onClose, onChanged, onOpenRow, onError }:
     });
   }
 
+  // Price paid belongs to the set, so it is written to every row of it.
+  function setPaid(next: number | null) {
+    void run(async () => {
+      for (const row of group.rows) {
+        await api(`/api/sets/${row.id}`, { method: "PATCH", body: JSON.stringify({ purchasePrice: next }) });
+      }
+    });
+  }
+
   const retailFromBrickset = group.rows.some((row) => row.retailSource === "brickset");
   const unbuiltRow = group.rows.find((row) => row.status === "unbuilt");
 
@@ -304,6 +313,21 @@ export function SetGroupSheet({ group, onClose, onChanged, onOpenRow, onError }:
             ) : null
           }
         />
+        <ValueInput
+          label="Paid each (before tax)"
+          value={group.paid}
+          disabled={busy}
+          onCommit={setPaid}
+          source={group.paidDate ? `First bought ${group.paidDate}` : null}
+        />
+        {group.paidTotal !== null ? (
+          <p className="muted value-total">
+            Paid for what you own: <strong>{formatMoney(group.paidTotal)}</strong>
+            {group.value !== null && group.value !== group.paidTotal
+              ? ` · estimated value is ${formatMoney(Math.abs(group.value - group.paidTotal))} ${group.value > group.paidTotal ? "above" : "below"} what you paid`
+              : ""}
+          </p>
+        ) : null}
         {group.retailTotal !== null ? (
           <p className="muted value-total">
             Retail for what you own: <strong>{formatMoney(group.retailTotal)}</strong>
