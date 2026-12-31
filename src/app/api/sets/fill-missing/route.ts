@@ -1,3 +1,4 @@
+import { setNumberFromItemNumber } from "@/lib/brickowl";
 import { findSetNumberInText, lookupSet, matchSetByTitle } from "@/lib/catalog";
 import { listCollection } from "@/lib/collection";
 import { error, json, rateLimit, requireOwner } from "@/lib/http";
@@ -43,7 +44,10 @@ export async function POST(request: Request) {
     }
     let renamed = false;
     if (!found) {
-      const real = (await findSetNumberInText(set.name)) || (await matchSetByTitle(set.name));
+      const real =
+        (await findSetNumberInText(set.name)) ||
+        (await matchSetByTitle(set.name)) ||
+        (await setNumberFromItemNumber(set.setNumber).catch(() => ""));
       found = real && real !== set.setNumber ? await lookupSet(real) : null;
       if (found) {
         await updateSet(owner, set.id, { setNumber: found.setNumber, name: found.name });

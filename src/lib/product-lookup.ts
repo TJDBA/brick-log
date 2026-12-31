@@ -1,5 +1,6 @@
 import { barcodeVariants, canonicalBarcode, digitsOnly } from "./barcode";
 import { findSavedBarcode } from "./barcodes";
+import { setNumberFromItemNumber } from "./brickowl";
 import { catalogHasSet, findSetNumberInText, lookupSet, matchSetByTitle } from "./catalog";
 import { normalizeSetNumber } from "./scan-parse";
 import type { LookupResult } from "./types";
@@ -26,7 +27,13 @@ async function pickSetNumber(title: string, model: string): Promise<string> {
     for (const candidate of [model.trim(), modelDigits]) {
       if (/^\d{3,7}$/.test(candidate) && (await catalogHasSet(candidate))) return normalizeSetNumber(candidate);
     }
-    return title ? await matchSetByTitle(title) : "";
+    const byTitle = title ? await matchSetByTitle(title) : "";
+    if (byTitle) return byTitle;
+    for (const candidate of [model.trim(), modelDigits]) {
+      const real = await setNumberFromItemNumber(candidate).catch(() => "");
+      if (real) return real;
+    }
+    return "";
   } catch {
     return "";
   }

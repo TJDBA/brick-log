@@ -1,4 +1,4 @@
-import { brickOwlConfigured, brickOwlLink, cachedRate, cachedSetPrices } from "@/lib/brickowl";
+import { brickOwlConfigured, brickOwlLink, cachedRate, cachedSetPrices, setNumberFromItemNumber } from "@/lib/brickowl";
 import { bricksetConfigured, cachedRetailPrice } from "@/lib/brickset";
 import { lookupSet } from "@/lib/catalog";
 import { listCollection } from "@/lib/collection";
@@ -31,6 +31,22 @@ async function withMarket(resolution: ScanResolution, wanted: boolean): Promise<
   if (retail.status === "fulfilled" && typeof retail.value === "number") market.retailUsd = retail.value;
   resolution.market = market;
   return resolution;
+}
+
+// A number the catalog does not know may be a LEGO item number (6392343) from
+// a promotional set. Ask Brick Owl which set it belongs to.
+async function resolveItemNumber(resolution: ScanResolution): Promise<void> {
+  if (resolution.lookup || !/^\d{6,7}$/.test(resolution.setNumber)) return;
+  try {
+    const real = await setNumberFromItemNumber(resolution.setNumber);
+    const found = real ? await lookupSet(real) : null;
+    if (found) {
+      resolution.lookup = found;
+      resolution.setNumber = found.setNumber;
+    }
+  } catch {
+    // Keep the number as scanned; the caller asks for confirmation.
+  }
 }
 
 async function ownershipFor(owner: string, setNumber: string, barcode: string) {
@@ -84,6 +100,7 @@ export async function POST(request: Request) {
         }
         if (resolution.lookup) resolution.setNumber = resolution.lookup.setNumber;
       }
+      await resolveItemNumber(resolution);
       resolution.needsSetNumber = !resolution.setNumber;
       resolution.defaultStatus = "unbuilt";
       resolution.ownership = await ownershipFor(owner, resolution.setNumber, resolution.barcode);
@@ -110,6 +127,7 @@ export async function POST(request: Request) {
       resolution.lookup = null;
     }
     if (resolution.lookup) resolution.setNumber = resolution.lookup.setNumber;
+    await resolveItemNumber(resolution);
 
     // A booklet QR's set number is decoded from the URL, so ask the user to
     // confirm it when the catalog does not know it.

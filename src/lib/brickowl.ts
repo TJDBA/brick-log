@@ -118,3 +118,39 @@ export async function lookupFigPrices(figNumber: string): Promise<SetPrices | "n
 export function brickOwlFigLink(figNumber: string): string {
   return `https://www.brickowl.com/search/catalog?query=${encodeURIComponent(figNumber)}&jump=1&utm_source=BrickLog`;
 }
+
+// ---- LEGO item numbers ---------------------------------------------------
+// Promotional sets and box labels carry a 7-digit item number (6392343) that
+// differs from the set number the catalog uses (5006911). Brick Owl knows both.
+
+const idCache = globalThis as unknown as { owlSetIds?: Promise<Map<string, string>> };
+
+async function boidToSetNumber(): Promise<Map<string, string>> {
+  idCache.owlSetIds ??= (async () => {
+    const data = await owl<{ boids?: Record<string, string[]> }>("catalog/id_list", { type: "Set", id_type: "rebrickable_id" });
+    const map = new Map<string, string>();
+    for (const [boid, ids] of Object.entries(data?.boids ?? {})) {
+      const id = ids.find((value) => /^\d+-\d+$/.test(value));
+      if (id) map.set(boid, id);
+    }
+    return map;
+  })().catch((error: unknown) => {
+    idCache.owlSetIds = undefined;
+    throw error;
+  });
+  return idCache.owlSetIds;
+}
+
+// "" when Brick Owl does not know the number.
+export async function setNumberFromItemNumber(itemNumber: string): Promise<string> {
+  if (!brickOwlConfigured() || !/^\d{6,7}$/.test(itemNumber)) return "";
+  const lookup = await owl<{ boids?: string[] }>("catalog/id_lookup", { id: itemNumber, type: "Set", id_type: "item_no" });
+  const boids = lookup?.boids ?? [];
+  if (boids.length === 0) return "";
+  const map = await boidToSetNumber();
+  for (const boid of boids) {
+    const id = map.get(boid);
+    if (id) return id.replace(/-1$/, "");
+  }
+  return "";
+}
